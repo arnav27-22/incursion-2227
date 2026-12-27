@@ -29,10 +29,17 @@ Planned Phase 1 work: playable third-person combat vertical slice. See `ROADMAP.
 - Vite `8.4.6` dev server and build sanity configuration, pinned `three@0.188.0`, `package-lock.json` and Node engine requirement `>=22.12.0`.
 - Phase 0 documentation set: `AGENTS.md`, `STATUS.md`, `CREDITS.md`, `README.md`, `ROADMAP.md`, `GAME_DESIGN.md`, `STORY.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `PERFORMANCE_BUDGET.md`, `DEPENDENCY_PLAN.md`, `ASSET_PIPELINE.md`, `GRAPHICS_PIPELINE.md`, `CHARACTER_DESIGN.md`, `TESTING.md`, `DEPLOYMENT.md`, `KNOWN_ISSUES.md`, `THIRD_PARTY_LICENSES.md` and `CONTRIBUTING.md`.
 - Real Phase 0 preview captures under `reports/phase-0/`.
+- Public GitHub repository and native GitHub Pages deployment from `main` → `/docs` at <https://arnav27-22.github.io/incursion-2227/>; foundation commit `baf8e1a` verified with a successful read-only `Validation` workflow run (`52122581548`), a `built` Pages deployment, HTTPS 200 responses and headless Chrome smoke checks on the live URL.
 
 ### Changed
 
-- Nothing prior to Phase 0; this is the initial repository milestone.
+- Corrected telemetry to report the real Three.js drawing-buffer dimensions after fractional pixel-ratio floor rounding (for example 249×540 rather than 250×540 on 390×844 DPR 2).
+- Adjusted portrait planet placement/scale in both WebGL and Canvas 2D fallback so orbit rings stay clear of the preview note on mobile widths.
+
+### Fixed
+
+- Corrected one-too-shallow vendored Three.js import paths in renderer modules so the preview loads through Vite and GitHub Pages.
+- Aligned the adaptive-quality recovery unit test with the documented two-window warm-up and four-window recovery streak.
 
 ### Not included
 

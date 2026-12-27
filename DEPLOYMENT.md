@@ -8,7 +8,7 @@
 - **Host:** GitHub Pages (native static Pages build, **not** GitHub Actions deployment)
 - **Public URL:** <https://arnav27-22.github.io/incursion-2227/>
 - **Custom domain:** none
-- **Deployment status:** **PENDING_DEPLOYMENT_STATUS** — see `STATUS.md` for verified live status and timestamp.
+- **Deployment status:** **Live and verified (2026-12-27)** for foundation commit `baf8e1afc86bf01d56beff75e9999eec0eb72285` — Pages build `built` at `2026-12-27T14:27:19Z` (~42.9 s); HTTPS 200, assets 200 with correct MIME types. See `STATUS.md` for details.
 
 The Vite `dist/` directory is a local build sanity artifact only. It is ignored by Git and is never deployed. The `Validation` workflow is read-only and does not publish.
 
@@ -66,18 +66,20 @@ Do not add a Pages deploy workflow or `pages: write` permission while native bra
 - **Caching:** GitHub Pages/Fastly may serve cached assets briefly after deployment. Use a hard reload or a cache-busting query string when confirming. There is no custom service worker cache in Phase 0.
 - Do not force-push `main`; use revert commits so history and Pages builds stay traceable.
 
-## 6. Verification checklist
+## 6. Verification checklist (Phase 0 results)
 
-- [ ] `docs/index.html`, `.nojekyll`, `favicon.svg`, all CSS/JS/shaders and `vendor/three/three.module.min.js` + `LICENSE.three.txt` are present on `main`.
-- [ ] GitHub Pages source is `main` / `/docs`; latest build for the current commit is `built`.
-- [ ] `https://arnav27-22.github.io/incursion-2227/` loads over HTTPS with 200.
-- [ ] `/incursion-2227/js/main.js`, `/incursion-2227/vendor/three/three.module.min.js` and CSS load with 200 and correct JavaScript/CSS MIME types.
-- [ ] Live preview reaches ready state in a real browser with no console errors.
-- [ ] Forced Canvas 2D and automatic no-WebGL fallback both work on the live URL.
-- [ ] Mobile-width layout has no horizontal overflow and no text/planet overlap.
-- [ ] Page copy states this is Phase 0 / development preview, not gameplay and not the competition build.
-- [ ] Validation workflow is green for `main` and retains `contents: read`.
-- [ ] No secrets, tokens, `.env` files or private paths appear in repository files or Pages artifacts.
+- [x] `docs/index.html`, `.nojekyll`, `favicon.svg`, all CSS/JS/shaders and `vendor/three/three.module.min.js` + `LICENSE.three.txt` are present on `main` (`baf8e1a`).
+- [x] GitHub Pages source is `main` / `/docs`; build for foundation commit `baf8e1a` reported `built` at `2026-12-27T14:27:19Z`.
+- [x] `https://arnav27-22.github.io/incursion-2227/` loads over HTTPS with 200, 5,766 bytes of HTML, `INCURSION 2227` title present.
+- [x] `/incursion-2227/css/*.css` load 200 `text/css`; `/incursion-2227/js/main.js`, `js/core/App.js`, `js/rendering/Renderer.js`, `vendor/three/three.module.min.js` load 200 `application/javascript`; licence text 200 `text/plain`; unknown path returns 404.
+- [x] Live preview reaches ready state in headless Chrome: desktop auto (1440×900 DPR 1) → WebGL2 / Low, 864×540 internal, 60 fps, no console errors, no overflow; mobile forced 2D (390×844 DPR 2 touch) → Canvas 2D / Compatibility, 585×1266 internal, 60 fps, no console errors, no overflow.
+- [x] Forced Canvas 2D works on the live URL; automatic no-WebGL fallback was verified on the identical local `docs/` tree with WebGL flags disabled (1280×800, 16 fps, no console errors, no overflow). Live automatic-fallback test with WebGL disabled was not separately repeated.
+- [x] Local mobile-width layouts (390×844 and 360×640, WebGL and fallback) were visually checked with no horizontal overflow or text/planet overlap.
+- [x] Page copy states this is Phase 0 / development preview, not gameplay and not the competition build.
+- [x] Validation workflow run [`52122581548`](https://github.com/arnav27-22/incursion-2227/actions/runs/52122581548) is green for `baf8e1a` and retains `contents: read`.
+- [x] No secrets, tokens, `.env` files or private paths appear in staged repository files; validator secret-pattern scan passed.
+
+Note: the checklist above records verification of the foundation commit. Documentation-only status updates pushed afterward trigger the same workflow and Pages rebuild automatically; check the latest run/build for the tip of `main`.
 
 ## 7. Troubleshooting
 

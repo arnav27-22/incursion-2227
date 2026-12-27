@@ -11,7 +11,7 @@ All results below were observed on 2026-12-27 unless marked otherwise. Numbers f
 | Unit tests | `npm test` | **13 passed, 0 failed** (9 quality tests + 4 noise tests; ~0.69 s in final run, ~0.48–0.69 s across runs). |
 | Project validator | `npm run validate` | **Passed — 170 checks**, 0 failures (final run after all Phase 0 files were present). |
 | Vite production sanity build | `npm run build` | **Passed** — 21 modules transformed; JS 578.62 kB (gzip 145.90 kB), CSS 15.21 kB (gzip 4.33 kB), HTML 5.67 kB (gzip 1.93 kB), favicon 0.61 kB; ~0.8 s. Emits expected >500 kB chunk warning because Three.js is bundled into the sanity build. |
-| GitHub Actions `Validation` | push/PR to `main`, manual | **PENDING_CI_STATUS** — see `STATUS.md` for verified run state. |
+| GitHub Actions `Validation` | push/PR to `main`, manual | **Passed** — run [`52122581548`](https://github.com/arnav27-22/incursion-2227/actions/runs/52122581548) on foundation commit `baf8e1a`: job "Validate project" completed `success`; all steps green (checkout, Node 24 + npm cache, `npm ci --no-audit --no-fund`, validate, unit tests, Vite build). |
 
 ### Unit test coverage
 
@@ -79,7 +79,7 @@ The mobile captures were retaken after lowering/re-sizing the portrait planet so
 The following are **not performed** and must not be claimed:
 
 - No automated end-to-end/browser test suite in the repository (no Playwright/Selenium dependency). Browser probes are manual, external scripts.
-- No real mobile device, tablet, Firefox, Safari or Edge testing; only headless Chrome was exercised. Edge shares Chromium but was not separately run.
+- No real mobile device, tablet, Firefox, Safari or Edge testing; only headless Chrome was exercised (local and Pages URL). Edge shares Chromium but was not separately run.
 - No real-GPU performance benchmarking, sustained soak, memory-leak profiling or CPU/network throttling. Headless numbers are not real-GPU guarantees.
 - No screen-reader, keyboard-only trap audit or automated accessibility (axe/Lighthouse) report.
 - No automated test of `webglcontextlost` / `webglcontextrestored` notice and recovery, although the code path exists.
@@ -107,7 +107,18 @@ Workflow: `.github/workflows/validation.yml` ("Validation").
 - Steps on `ubuntu-latest`, timeout 8 minutes: checkout v4 → setup-node v4 (Node 24, npm cache) → `npm ci --no-audit --no-fund` → `npm run validate` → `npm test` → `npm run build`.
 - Deployment is handled separately by native GitHub Pages from `main` / `docs`, not by this workflow.
 
-Actual run results will be recorded in `STATUS.md` once the workflow has run on GitHub.
+Actual Phase 0 result: run `52122581548` for `baf8e1a` passed all steps on 2026-12-27. A docs/status follow-up commit triggers a subsequent run; see `STATUS.md` for the current verified state.
+
+## 5.1 Live GitHub Pages smoke verification (2026-12-27)
+
+After Pages reported `built` for `baf8e1a`:
+
+- `GET https://arnav27-22.github.io/incursion-2227/` → HTTP 200, 5,766 bytes, `text/html; charset=utf-8`, title includes `INCURSION 2227`.
+- Asset checks → CSS 200 `text/css`; JS modules and vendored Three 200 `application/javascript`; licence text 200 `text/plain`; favicon 200 `image/svg+xml`; unknown path → 404. `.nojekyll` and placeholder files are reachable but irrelevant to users.
+- Headless Chrome against the live Pages URL:
+  - **Desktop auto** 1440×900 DPR 1: `ready`, WebGL2 · Three.js, Low · 30 fps target, 864×540 internal, 60 fps, 0 console errors, 0 overflow.
+  - **Mobile forced fallback** 390×844 DPR 2 touch, `?renderer=2d`: `ready`, Canvas 2D, Compatibility, 585×1266 internal, 60 fps, 0 console errors, 0 overflow.
+- Live automatic fallback when WebGL is disabled was not separately repeated; the local identical `docs/` tree verified that path with flags. Live Firefox/Safari/real-device testing was not performed.
 
 ## 6. Manual test plan for the next change
 

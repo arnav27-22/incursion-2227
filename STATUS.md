@@ -23,12 +23,21 @@ INCURSION 2227 now has a working, documented, lightweight browser rendering foun
 | `npm run build` | **Passed** | 21 modules; JS 578.62 kB (145.90 kB gzip), CSS 15.21 kB (4.33 kB gzip), HTML 5.67 kB; expected chunk-size warning. |
 | Browser smoke (headless Chrome) | **Passed** | Desktop 1440×900 High (60 fps, 1440×900 internal), desktop auto Low (60 fps, 864×540), mobile 390×844 DPR2 WebGL Low (60 fps, 249×540), mobile forced 2D (60 fps, 585×1266), short 360×640 WebGL/2D (60 fps, 303×540 / 540×960), WebGL-disabled auto fallback 1280×800 (16 fps; 19 fps earlier run). No console errors, no horizontal overflow. |
 | Evidence screenshots | **Captured** | `reports/phase-0/{desktop-webgl,mobile-webgl,mobile-fallback,desktop-fallback-auto}.png` |
-| Git repository | **PENDING_GIT_STATUS** | Local `main`, author `ARNAV PAGARE <238826954+arnav27-22@users.noreply.github.com>`. |
-| Remote repository | **PENDING_REMOTE_STATUS** | <https://github.com/arnav27-22/incursion-2227> (public). |
-| GitHub Actions `Validation` | **PENDING_CI_STATUS** | `.github/workflows/validation.yml`; read-only, Node 24, validate + test + build. |
-| GitHub Pages | **PENDING_PAGES_STATUS** | <https://arnav27-22.github.io/incursion-2227/>; source `main` → `/docs`. |
+| Git repository | **Committed & pushed** | `main` at foundation commit `baf8e1afc86bf01d56beff75e9999eec0eb72285` (`baf8e1a`), 70 files, 7,277 insertions; author `ARNAV PAGARE <238826954+arnav27-22@users.noreply.github.com>`; `origin` set to GitHub; ahead/behind 0 after push. |
+| Remote repository | **Public and reachable** | <https://github.com/arnav27-22/incursion-2227> — public, default branch `main`, issues enabled, homepage set to the Pages URL. |
+| GitHub Actions `Validation` | **Passed** | Run [`52122581548`](https://github.com/arnav27-22/incursion-2227/actions/runs/52122581548) on `baf8e1a`: all steps green (checkout, Node 24, npm ci, validate, tests, Vite build). Read-only workflow (`contents: read`). A docs/status follow-up commit triggers its own run after this file is updated. |
+| GitHub Pages | **Live and verified** | <https://arnav27-22.github.io/incursion-2227/> — source `main` → `/docs`, build `built` for `baf8e1a` (completed 2026-12-27T14:27:19Z, ~42.9 s). HTTPS 200, title match, CSS/JS/vendor assets 200 with correct MIME types. |
+| Live-site browser smoke | **Passed** | Headless Chrome against the Pages URL: desktop 1440×900 DPR 1 auto → ready, WebGL2 / Low, 864×540, 60 fps, no console errors, no overflow; mobile 390×844 DPR 2 touch `?renderer=2d` → ready, Canvas 2D / Compatibility, 585×1266, 60 fps, no console errors, no overflow. |
 
 > Headless Chromium figures are smoke evidence, not real-GPU benchmarks. See `PERFORMANCE_BUDGET.md` and `TESTING.md` for environment and caveats.
+
+## Deployment details
+
+- **Pages URL:** <https://arnav27-22.github.io/incursion-2227/>
+- **Source:** `main` branch, `/docs` folder, native GitHub Pages build (`build_type: legacy`), `.nojekyll`, no custom domain.
+- **Pages build for foundation commit:** `built`; commit `baf8e1afc86bf01d56beff75e9999eec0eb72285`; updated `2026-12-27T14:27:19Z`; duration 42,869 ms.
+- **Live asset spot checks:** `/` 200 `text/html`; CSS 200 `text/css`; `js/main.js`, `js/core/App.js`, `js/rendering/Renderer.js`, `vendor/three/three.module.min.js` 200 `application/javascript`; `LICENSE.three.txt` 200 `text/plain`; favicon 200 `image/svg+xml`; unknown path 404.
+- **Follow-up docs commit:** status/testing/deployment updates after verification are docs-only and are pushed to `main`; Pages rebuilds automatically from `/docs`.
 
 ## Environment and hardware summary
 
@@ -51,7 +60,7 @@ INCURSION 2227 now has a working, documented, lightweight browser rendering foun
 ## Preview links and diagnostics
 
 - Local dev: `npm run dev` → <http://127.0.0.1:5173/>
-- Live Pages (pending verification): <https://arnav27-22.github.io/incursion-2227/>
+- Live Pages (verified 2026-12-27): <https://arnav27-22.github.io/incursion-2227/>
 - `?quality=low|medium|high` — force quality tier.
 - `?renderer=2d` — force Canvas 2D compatibility preview.
 - `?adaptive=0` — disable adaptive render scale.
@@ -65,7 +74,7 @@ INCURSION 2227 now has a working, documented, lightweight browser rendering foun
 
 ## Blockers
 
-- **Phase 0 blockers:** none after PENDING_BLOCKER_UPDATE.
+- **Phase 0 blockers:** none. Repository, CI, Pages deployment and live-site smoke checks are verified; no credentials are stored in the repository.
 - **Not yet available for Phase 1+:** creator reference images, final AEGIS-7 rig/model, audio assets, confirmed Phase 1 scope approval, and confirmation of current official Astra 6.3 Game Builders Challenge rules/deadlines. These do not block Phase 0 completion but must be resolved or planned around before their phases.
 
 ## Next milestone: Phase 1 — Playable combat vertical slice
