@@ -1,3 +1,6 @@
+import { CHAPTERS, progress, recordVictory, startPoint } from '../game/Campaign.js';
+import { FlightSession } from '../game/FlightSession.js';
+import { AircraftViewer } from '../game/AircraftViewer.js';
 /**
  * INCURSION 2227 — application lifecycle.
  * Coordinates the Phase 0 orbital backdrop (main menu), the Phase 1 playable
@@ -96,6 +99,22 @@ export class App {
       onReplay: () => this._replayMission(),
       onRetry: () => this._retryFromResult(),
       onResultMenu: () => this._returnToMenu(),
+      onSelect: (i) => {
+        if(this.mode!=='webgl' || i>progress(this.save||{}).unlocked)return;
+        this._startMission(startPoint(i));
+      },
+      onReset: () => {
+        if(!window.confirm('Erase campaign checkpoints, mission unlocks and best scores?'))return;
+        this.saveStore.clear();this.save=createEmptySave();this._refreshContinue();
+      },
+      onAircraft: () => this._enterCharacter(true),
+      onCommand: (code,down) => {
+        if(this.screen!=='playing')return;
+        if(down){
+          this.input.actions.add(code);this.input.keys.add(code);
+          if(code==='KeyF')this.input.dodgeQueued=true;
+        }else this.input.keys.delete(code);
+      },
       onCharacterEnter: () => this._enterCharacter(),
       onCharacterFocus: (focus) => this.character?.setFocus(focus),
       onCharacterMaterial: (mode) => this.character?.setMaterialMode(mode),
@@ -118,6 +137,9 @@ export class App {
       this.saveStore = new SaveStore(getBrowserStorage(), { waveCount: MISSION_WAVES.length });
       this.settings = this.settingsStore.load();
       this.save = this.saveStore.load();
+      if(this.save?.completed && this.save.unlocked===1){
+        this.save={...this.save,completed:false,checkpoint:startPoint(1)};
+      }
       this.audio = new AudioEngine({
         masterVolume: this.settings.masterVolume,
         sfxVolume: this.settings.sfxVolume,
@@ -477,6 +499,7 @@ export class App {
   }
 
   _refreshContinue() {
+    this.ui.campaign.refresh(progress(this.save||{}));
     this.ui.setContinue(canContinue(this.save), this.save?.checkpoint || null);
   }
 
@@ -639,7 +662,8 @@ export class App {
       );
       return;
     }
-    this._startMission(null);
+    if(canContinue(this.save) && !window.confirm('Begin at First Contact and replace the current checkpoint? Mission unlocks and records will remain.'))return;
+    this._startMission(startPoint(0));
   }
 
   _onContinue() {
@@ -673,7 +697,8 @@ export class App {
   }
 
   _createGame(checkpoint) {
-    this.game = new GameSession(this.renderer, this.quality.profile, {
+    const Session=checkpoint?.chapter===4 ? FlightSession : GameSession;
+    this.game = new Session(this.renderer, this.quality.profile, {
       environment: this.scene?.environment,
       input: this.input,
       audio: this.audio,
@@ -714,11 +739,12 @@ export class App {
   }
 
   _onWaveClear(info) {
+    if(this.game.chapter && !info.victory)return;
     if (info.victory) {
       this.ui.showBanner({
         kicker: 'Final wave neutralised',
         title: 'Sector secure',
-        copy: 'Stand by for mission debrief.',
+        copy: 'Next sector · '+CHAPTERS[this.game.chapter+1],
         tone: 'clear',
         duration: 1400,
       });
@@ -752,31 +778,22 @@ export class App {
       healthRemaining: result.healthRemaining,
       score: result.score,
     };
-    const next =
-      result.outcome === 'victory'
-        ? {
-            ...prev,
-            version: SAVE_VERSION,
-            completed: true,
-            checkpoint: null,
-            bestScore: Math.max(Number(prev.bestScore) || 0, Math.round(result.score)),
-            lastResult: summary,
-          }
-        : {
-            ...prev,
-            version: SAVE_VERSION,
-            completed: false,
-            checkpoint: meta.checkpoint ? { ...meta.checkpoint } : prev.checkpoint || null,
-            lastResult: summary,
-          };
-    this._persistSave(next);
+    const chapter=this.game.chapter;
+    const victory=result.outcome==='victory';
+    const next= victory ? recordVictory(prev,chapter,result.score) :
+      {...prev,completed:false,checkpoint:meta.checkpoint||prev.checkpoint};
+    this._persistSave({...next,lastResult:summary});
+    if(victory && chapter<4){
+      this.transition=next.checkpoint;
+      return;
+    }
     const storageAvailable = Boolean(this.saveStore?.available && !this.saveStore.warning);
 
     this.input?.setEnabled(false);
     this.audio?.setPaused(false);
     this.ui.showResult(result, {
       ...meta,
-      totalEnemies: totalEnemiesInWaves(MISSION_WAVES),
+      chapter, totalEnemies: this.game.mission?.totalEnemies || 5,
       bestScore: this.save.bestScore,
       storageAvailable,
     });
@@ -826,7 +843,7 @@ export class App {
 
   // ---- Character inspection -----------------------------------------
 
-  _enterCharacter() {
+  _enterCharacter(aircraft=false) {
     if (this.mode !== 'webgl') {
       this._enterMenu();
       this.ui.showNotice(
@@ -839,7 +856,9 @@ export class App {
     this._teardownCharacter();
     this.input?.setEnabled(false);
     this.audio?.setPaused(false);
-    this.character = new CharacterViewer(this.renderer, this.quality.profile, {
+    this.ui.campaign.inspection(aircraft);
+    const Viewer=aircraft ? AircraftViewer : CharacterViewer;
+    this.character = new Viewer(this.renderer, this.quality.profile, {
       environment: this.scene?.environment,
       reducedMotion: this.settings.reducedMotion,
     });
@@ -900,6 +919,11 @@ export class App {
       ) {
         if (this.screen === 'playing') {
           this.game.update(dt);
+          if(this.transition){
+            const next=this.transition;this.transition=null;
+            this._startMission(next);
+            return;
+          }
           if (this.screen === 'playing') this.ui.updateHud(this.game.getHudState());
         }
         this.renderer.render(this.game.scene, this.game.camera);

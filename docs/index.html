@@ -33,7 +33,7 @@
 
         <main class="stage">
           <section class="hero" aria-labelledby="hero-title">
-            <p class="eyebrow" id="hero-eyebrow">Mission 01 &nbsp; / &nbsp; First Contact</p>
+            <p class="eyebrow" id="hero-eyebrow">Meridian &nbsp; / &nbsp; City warfare</p>
             <h1 id="hero-title">
               <span class="title-word">Incursion</span>
               <span class="title-year">2227</span>
@@ -41,12 +41,13 @@
 
             <nav class="menu-nav" aria-label="Main menu">
               <button id="btn-play" class="menu-item menu-item--primary" type="button">
-                <span class="menu-item-label">Play Game</span>
+                <span class="menu-item-label">New Campaign</span>
               </button>
               <button id="btn-continue" class="menu-item" type="button" hidden>
-                <span class="menu-item-label">Continue</span>
+                <span class="menu-item-label">Continue Campaign</span>
                 <span class="menu-item-note" id="continue-note">Checkpoint</span>
               </button>
+              <button id="btn-missions" class="menu-item" type="button" data-open-panel="missions"><span class="menu-item-label">Mission Select</span></button>
               <button id="btn-settings" class="menu-item" type="button" data-open-panel="settings">
                 <span class="menu-item-label">Settings</span>
               </button>
@@ -57,8 +58,9 @@
                 <span class="menu-item-label">Mission Intel</span>
               </button>
               <button id="btn-inspect" class="menu-item" type="button">
-                <span class="menu-item-label">Character Inspection</span>
+                <span class="menu-item-label">Armour Inspection</span>
               </button>
+              <button id="btn-aircraft" class="menu-item" type="button"><span class="menu-item-label">Aircraft Inspection</span></button>
               <button id="btn-credits" class="menu-item" type="button" data-open-panel="credits">
                 <span class="menu-item-label">Credits</span>
               </button>
@@ -94,11 +96,16 @@
 
           <div class="modal-body">
             <!-- SETTINGS -->
+            <section id="panel-missions" class="panel" data-panel="missions" hidden>
+              <p class="panel-note">Complete a sector to unlock the next. Selecting a mission replaces your active checkpoint.</p>
+              <div id="chapter-list"></div>
+              <button type="button" class="chip-btn" id="reset-run">Reset campaign</button>
+            </section>
             <section id="panel-settings" class="panel" data-panel="settings" aria-label="Settings" hidden>
               <div class="setting-row">
                 <label for="setting-quality">
                   Graphics quality
-                  <span class="setting-hint">Changing a graphics preset or detail option restarts the current wave. Resolution can be adjusted during a mission.</span>
+                  <span class="setting-hint">Changing a graphics preset or detail option restarts the current checkpoint. Resolution can be adjusted during a mission.</span>
                 </label>
                 <select id="setting-quality">
                   <option value="auto">Auto — device based</option>
@@ -237,13 +244,15 @@
 
             <!-- CONTROLS -->
             <section id="panel-controls" class="panel" data-panel="controls" aria-label="Controls" hidden>
+              <p class="panel-note">T interacts or skips boarding. Follow the arrow and approach within 3.6 m. Use Tab or 1–5 for rifle, arc, beam, launcher and blade. C crouches or slides while sprinting. Jump over low striped cover. F dashes once in air, B boosts, G slows nearby enemies and V activates overdrive after four kills.</p>
+              <p class="panel-note">Flight · T starts engines. W adds thrust, S brakes, Shift boosts. A/D bank, ↑/↓ pitch, H toggles auto-level and Z changes view. Track the red interceptor, fire or press Q at full lock. Bank away from warnings or hold E. On touch, steer with the stick, use the extra flight keys and tap Jump to change camera.</p>
               <div class="control-columns">
                 <div>
                   <h3 class="panel-subtitle">Keyboard &amp; mouse</h3>
                   <dl class="control-list">
                     <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move (camera-relative; arrow keys also work)</dd></div>
                     <div><dt>Mouse</dt><dd>Look. Click the scene to capture the pointer, or drag to orbit</dd></div>
-                    <div><dt>Left click</dt><dd>Fire the VK-7 pulse rifle (hold for automatic fire)</dd></div>
+                    <div><dt>Left click</dt><dd>Fire equipped weapon · hold to charge Helios</dd></div>
                     <div><dt>Right click</dt><dd>Aim — tighter spread and zoomed camera</dd></div>
                     <div><dt><kbd>Shift</kbd></dt><dd>Sprint</dd></div>
                     <div><dt><kbd>Space</kbd></dt><dd>Jump</dd></div>
@@ -269,7 +278,7 @@
                 </div>
               </div>
               <p class="panel-note">
-                Gamepads are not supported in Phase 1. The aim reticle sits at the centre of the
+                Gamepads are not supported. The aim reticle sits at the centre of the
                 screen: rounds travel from the camera through the reticle, and solid buildings block
                 both your shots and enemy fire.
               </p>
@@ -339,8 +348,7 @@
                 </article>
               </div>
               <p class="panel-note">
-                Scope: this one mission only. No campaign missions, progression system,
-                backend, multiplayer, leaderboards or competition submission exist in this build.
+                The defence network has turned against Earth. Reconnect three relays in Blackout, rescue a service unit in Fallen District, defeat ATLAS-9 in Last Launch and escape the atmosphere in STRATOS-X1. Your latest checkpoint stays in this browser.
               </p>
             </section>
 
@@ -357,6 +365,9 @@
                     Written in an OpenCode agent session using the DeepSeek V4.1 Flash model:
                     gameplay code, procedural AEGIS-7 and drone models, district, HUD, tests and docs.
                   </dd>
+                </div>
+                <div>
+                  <dt>Phase 2B</dt><dd>Arnav Pagare directed the campaign expansion with implementation and verification assistance from OpenAI Codex.</dd>
                 </div>
                 <div>
                   <dt>Phase 2A</dt>
@@ -402,6 +413,12 @@
         <div class="hud-vignette hud-vignette--damage" id="damage-vignette" aria-hidden="true"></div>
         <div class="hud-vignette hud-vignette--shield" id="shield-vignette" aria-hidden="true"></div>
 
+        <div id="boss-status" hidden></div>
+        <div id="air-target" hidden></div>
+        <div id="flight-strip" hidden></div>
+        <div id="attitude" hidden></div>
+        <div id="power-status"></div>
+        <div id="weapon-wheel" hidden></div>
         <header class="hud-top">
           <div class="hud-objective">
             <p class="hud-kicker">Mission 01 · First Contact</p>
@@ -496,6 +513,7 @@
            TOUCH CONTROLS (shown only on touch devices during gameplay)
            ================================================================== -->
       <div id="touch-controls" class="touch-controls" aria-hidden="true">
+        <div id="command-pad"></div>
         <div id="look-zone" class="look-zone"></div>
         <div id="joystick-zone" class="joystick-zone">
           <span class="joystick-ring" aria-hidden="true"></span>
@@ -535,12 +553,12 @@
           <div class="overlay-actions">
             <button id="btn-resume" class="action-btn action-btn--primary" type="button">Resume</button>
             <button id="btn-pause-settings" class="action-btn" type="button">Settings</button>
-            <button id="btn-pause-restart" class="action-btn" type="button">Restart Checkpoint</button>
+            <button id="btn-pause-restart" class="action-btn" type="button">Retry Checkpoint</button>
             <button id="btn-pause-menu" class="action-btn" type="button">Return to Menu</button>
           </div>
           <p class="overlay-fineprint">
             A checkpoint is saved at the start of every wave. Restarting returns to the start of the
-            current wave.
+            current checkpoint.
           </p>
         </div>
       </div>
@@ -598,6 +616,10 @@
             <button class="chip-btn" type="button" data-view="left">Left</button>
             <button class="chip-btn" type="button" data-view="right">Right</button>
             <button class="chip-btn" type="button" data-view="quarter">¾ view</button>
+            <button class="chip-btn" type="button" data-view="top" hidden>Top</button>
+            <button class="chip-btn" type="button" data-view="bottom" hidden>Below</button>
+            <button class="chip-btn" type="button" data-view="cockpit" hidden>Cockpit</button>
+            <button class="chip-btn" type="button" data-view="engine" hidden>Engines</button>
             <button class="chip-btn" type="button" data-view="orbit">360° orbit</button>
           </div>
         </div>

@@ -376,6 +376,8 @@ const SKY_VERTEX = /* glsl */ `
 `;
 
 const SKY_FRAGMENT = FIELD + /* glsl */ `
+  uniform float space;
+  uniform float cloudDeck;
   varying vec3 ray;
   void main() {
     vec3 dir = normalize(ray);
@@ -388,6 +390,8 @@ const SKY_FRAGMENT = FIELD + /* glsl */ `
     float amount = smoothstep(.44,.74,clouds)*smoothstep(.03,.22,h);
     color = mix(color, mix(vec3(.89,.79,.78),vec3(.32,.33,.43),amount),amount*.75);
     color += vec3(1.,.53,.22)*(.43*pow(sun,8.)+.53*pow(sun,96.)+1.2*pow(sun,2000.));
+    color=mix(color,vec3(.83,.88,.92),cloudDeck*(.18+.54*clouds));
+    color=mix(color,vec3(.003,.009,.034)+vec3(.04,.22,.52)*exp(-abs(dir.y)*18.),space);
     gl_FragColor = vec4(color,1.);
   }
 `;
@@ -443,7 +447,7 @@ export function buildSkyAndLights(scene, profile, menu = false) {
   noise.needsUpdate = true;
   const direction = SUNSET_SUN_DIRECTION.clone();
   if (menu) direction.z *= -1;
-  const uniforms = { field: { value: noise }, uSunDirection: { value: direction }, uTime: { value: 0 } };
+  const uniforms = { space:{value:0}, cloudDeck:{value:0}, field: { value: noise }, uSunDirection: { value: direction }, uTime: { value: 0 } };
   const objects = [];
   function sphere(name, radius, x, y, z, seed) {
     const sky = !seed;

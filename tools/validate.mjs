@@ -294,6 +294,7 @@ const requiredIds = [
   'telemetry-fps',
   // Phase 1: main menu, panels, HUD, overlays, touch controls and debug hooks.
   'menu',
+  'btn-missions','btn-aircraft','weapon-wheel','flight-strip','boss-status','command-pad',
   'btn-play',
   'btn-continue',
   'btn-settings',
@@ -365,7 +366,7 @@ check('index.html includes viewport meta', /name="viewport"/.test(indexHtml));
 check('index.html links all four stylesheets', ['main.css', 'menu.css', 'hud.css', 'responsive.css'].every((name) => indexHtml.includes(`./css/${name}`)));
 check('index.html has no inline event handlers', !/\son[a-z]+\s*=\s*["']/i.test(indexHtml));
 check('index.html states the fictional HQ non-affiliation notice', indexHtml.includes('not affiliated with, endorsed by or connected to') && indexHtml.includes('OpenAI'));
-check('index.html leaves gamepad support honestly marked unsupported', indexHtml.includes('Gamepads are not supported in Phase 1'));
+check('index.html leaves gamepad support honestly marked unsupported', indexHtml.includes('Gamepads are not supported'));
 check('HUD is hidden by default and telemetry is debug-only', /id="hud"[^>]*\bhidden\b/.test(indexHtml) && /id="telemetry"[^>]*\bhidden\b/.test(indexHtml));
 check('AEGIS-7 viewer is hidden by default', /id="character-panel"[^>]*\bhidden\b/.test(indexHtml));
 

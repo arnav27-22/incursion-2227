@@ -1,3 +1,5 @@
+import { CampaignUI } from './CampaignUI.js';
+import { CHAPTERS } from '../game/Campaign.js';
 /**
  * INCURSION 2227 — DOM controller for menus, HUD, overlays and panels.
  * All markup lookups and event bindings live here; App owns game state and
@@ -16,6 +18,7 @@ const DEFAULT_COPY = Object.freeze({
 });
 
 const PANELS = Object.freeze({
+  missions:{title:'Mission select',kicker:'Campaign archive'},
   settings: { kicker: 'System', title: 'Settings' },
   controls: { kicker: 'Field manual', title: 'Controls' },
   intel: { kicker: 'Mission dossier', title: 'Mission Intel' },
@@ -180,6 +183,7 @@ export class PreviewUI {
     const doc = this.doc;
     this.retryButton?.addEventListener('click', () => window.location.reload());
 
+    this.campaign=new CampaignUI(doc,this.h);
     const menuClick = (el, fn, sound = 'menu') => {
       el?.addEventListener('click', () => {
         this._sound(sound);
@@ -352,6 +356,8 @@ export class PreviewUI {
   setRendererMode({ fallback = false, modeLabel, qualityLabel, note = null }) {
     this.app.classList.toggle('is-fallback', fallback);
     this.doc.getElementById('btn-inspect').hidden = fallback;
+    this.doc.getElementById('btn-aircraft').hidden=fallback;
+    this.doc.getElementById('btn-missions').hidden=fallback;
     if (this.viewport) this.viewport.hidden = fallback;
     if (this.fallbackCanvas) this.fallbackCanvas.hidden = !fallback;
 
@@ -559,7 +565,7 @@ export class PreviewUI {
     const wave = Math.min(MISSION_WAVES.length, Math.max(1, (Number(checkpoint?.waveIndex) || 0) + 1));
     this.btnContinue.hidden = false;
     if (this.continueNote) {
-      this.continueNote.textContent = `Wave ${wave} of ${MISSION_WAVES.length} · checkpoint`;
+      this.continueNote.textContent = CHAPTERS[checkpoint?.chapter||0];
     }
   }
 
@@ -650,6 +656,7 @@ export class PreviewUI {
 
   updateHud(hud) {
     if (!hud) return;
+    this.campaign.update(hud);
     const healthPct = Math.max(0, Math.min(100, (hud.health / Math.max(1, hud.maxHealth)) * 100));
     const shieldPct = Math.max(0, Math.min(100, (hud.shield / Math.max(1, hud.maxShield)) * 100));
     const energyPct = Math.max(0, Math.min(100, (hud.energy / Math.max(1, hud.maxEnergy)) * 100));
@@ -680,7 +687,7 @@ export class PreviewUI {
     const abilityReady = Boolean(hud.shockwaveReady);
     this._setText(
       this.hudAbilityCd,
-      cooling ? `${cooldown.toFixed(1)}s` : abilityReady ? 'Ready' : 'Low energy',
+      cooling ? `${cooldown.toFixed(1)}s` : abilityReady ? 'Ready' : hud.flight?'Acquire':'Low energy',
     );
     const abilityPct = cooling ? Math.max(0, Math.min(1, 1 - cooldown / cooldownMax)) * 100 : 100;
     this._setStyle(this.hudAbilityFill, 'width', `${abilityPct.toFixed(1)}%`);
@@ -714,7 +721,7 @@ export class PreviewUI {
     this._setClass(this.touchShieldButton, 'is-active', Boolean(hud.shieldActive));
     this._setText(
       this.touchShockCd,
-      cooling ? `${cooldown.toFixed(1)}s` : abilityReady ? 'Ready' : 'No energy',
+      cooling ? `${cooldown.toFixed(1)}s` : abilityReady ? 'Ready' : hud.flight?'Acquire':'No energy',
     );
     this._setText(this.touchShieldState, hud.shieldActive ? 'Active' : hud.shield > 0.5 ? 'Hold' : 'Depleted');
 
@@ -723,7 +730,7 @@ export class PreviewUI {
     this._setHidden(this.pointerHint, !showHint);
     this._setText(
       this.hudTip,
-      hud.touchMode
+      hud.flight ? 'Z camera · H auto · Shift boost · Q missile' : hud.touchMode
         ? 'Left stick move · right drag look · FIRE / SHIELD / JUMP / SHOCK'
         : 'LMB fire · RMB aim · E shield · Space jump · F dodge · Q shockwave',
     );
@@ -768,12 +775,12 @@ export class PreviewUI {
     const total = meta.totalEnemies || totalEnemiesInWaves(MISSION_WAVES);
     if (this.results) this.results.dataset.outcome = result.outcome;
     this._setText(this.resultKicker, victory ? 'Mission complete' : 'Mission failed');
-    this._setText(this.resultTitle, victory ? 'FIRST CONTACT SECURED' : 'AEGIS-7 SIGNAL LOST');
+    this._setText(this.resultTitle, victory ? 'NEAR ORBIT REACHED' : meta.chapter===4?'AIRCRAFT LOST':'AEGIS-7 SIGNAL LOST');
     this._setText(
       this.resultSubtitle,
       victory
-        ? 'All three drone waves are neutralised. The research campus holds.'
-        : 'Suit integrity reached zero. Retry from the start of the current wave.',
+        ? 'STRATOS-X1 has cleared the atmosphere. Both Earths are in view.'
+        : 'Retry from the last checkpoint.',
     );
     this._setText(this.resultTime, formatPreciseTime(result.timeSeconds));
     this._setText(this.resultEnemies, `${result.enemiesDefeated} / ${total}`);
@@ -781,7 +788,7 @@ export class PreviewUI {
     this._setText(this.resultScore, String(Math.round(result.score)));
     this._setText(
       this.resultBreakdown,
-      `Drones +${Math.round(result.defeatedScore || 0)} · Health +${Math.round(result.healthBonus || 0)} · Time +${Math.round(result.timeBonus || 0)}`,
+      `Hostiles +${Math.round(result.defeatedScore || 0)} · Health +${Math.round(result.healthBonus || 0)} · Time +${Math.round(result.timeBonus || 0)}`,
     );
 
     let saveText;
@@ -797,6 +804,7 @@ export class PreviewUI {
     } else {
       saveText = 'No checkpoint is available. Use Return to Menu to start again.';
     }
+    if(!victory && meta.checkpoint)saveText=CHAPTERS[meta.chapter]+' · Checkpoint '+(meta.checkpoint.waveIndex+1);
     this._setText(this.resultSave, saveText);
 
     if (this.btnReplay) this.btnReplay.hidden = !victory;

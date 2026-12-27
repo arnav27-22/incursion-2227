@@ -289,6 +289,31 @@ export class AudioEngine {
 
   // ---- Public sound effects ------------------------------------------------
 
+  playSwitch(){this._noise({freq:1780,endFreq:500,duration:.11,volume:.09});}
+  playArc(){this._tone({type:'sawtooth',freq:840,endFreq:46,duration:.23,volume:.09});}
+  playBeam(){this._tone({type:'triangle',freq:360,endFreq:220,duration:.09,volume:.064});}
+  playOverdrive(){this._tone({freq:52,endFreq:670,duration:.85,volume:.16});}
+  playTerminal(){
+    this._tone({freq:620,endFreq:910,duration:.15,volume:.08});
+    this._tone({freq:1190,duration:.11,delay:.16,volume:.06});
+  }
+  playDoor(){this._noise({duration:1.55,freq:160,endFreq:1400,volume:.19});}
+  playLock(){this._tone({freq:1140,duration:.21,volume:.07});}
+  playIgnition(){
+    this._noise({freq:110,endFreq:1860,duration:2.6,volume:.26});
+    this._tone({type:'triangle',freq:35,endFreq:312,duration:2.9,volume:.14});
+  }
+  flight(f){
+    if(!this.ready||!f.powered||this.paused)return;
+    const t=this.ctx.currentTime;
+    const air=Math.exp(-f.altitude/9000);
+    this.windGain.gain.setTargetAtTime((.03+f.speed*.0006)*air,t,.14);
+    this.droneNodes.oscA.frequency.setTargetAtTime(48+f.speed*.21,t,.12);
+    this.droneNodes.oscB.frequency.setTargetAtTime(80+f.speed*.47,t,.12);
+    this.droneNodes.gain.gain.setTargetAtTime((f.boost?.12:.061)*f.ignition/3,t,.12);
+  }
+  stopFlight(){this.updateDroneHum(false,0);}
+
   playUi() {
     this._tone({ target: this.interfaceBus, freq: 620, endFreq: 440, type: 'triangle', duration: 0.06, volume: 0.085 });
   }

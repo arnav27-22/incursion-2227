@@ -22,6 +22,14 @@ Approved for local review. Extend FIRST CONTACT through BLACKOUT, FALLEN DISTRIC
 
 - 2B.9 Built the STRATOS-X1 lofted airframe, panelled wings, cockpit, movable canopy, retractable gear, nozzles and flight surfaces.
 
+- 2B.10 Implemented fixed-step thrust, lift, drag, roll, altitude, shield, impact and gear state. Flight input and instrumentation share the main game loop.
+
+- 2B.11 Wired thrust, engine ignition, takeoff, target tracking, energy fire, guided shots, incoming fire and boost to a fixed-step flight session.
+
+- 2B.12 Added aircraft-local scenery with runway release, altitude-dependent sky, debris, stars, satellites and two rendered worlds. Flight gates require altitude and cumulative kills.
+
+- 2B.13 Added launch, lock, weapon, terminal, hydraulic and altitude-sensitive wind and engine synthesis. Connected menu progression and aircraft inspection.
+
 ## Phase 2A · 0.3.0 review branch
 
 **Final local checks passed.** 371 validator checks, 56 Node tests and a successful Vite production build. Vite warned about the 834.72 kB minified JavaScript chunk (220.70 kB gzip). Pages still serves docs directly. The static subpath test recorded 54.0 / 49.0 / 28.67 average headless FPS at Low / Medium / High. Focused visible Low averaged 49.95 FPS. See PERFORMANCE_BUDGET.md for frame-time spikes and measurement limits.
