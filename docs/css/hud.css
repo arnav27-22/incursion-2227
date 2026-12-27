@@ -109,6 +109,7 @@
 }
 
 /* Tiny debug text would collide with the touch pads, so touch layouts omit it. */
+.app.is-touch .telemetry,
 .app.is-touch .debug-readout {
   display: none;
 }
