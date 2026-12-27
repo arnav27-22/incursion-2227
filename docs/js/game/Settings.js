@@ -1,3 +1,4 @@
+import { LIMITS, progress } from './Campaign.js';
 /**
  * INCURSION 2227 — versioned settings and mission save persistence.
  * All storage access is wrapped: private browsing, quota errors and corrupted
@@ -177,9 +178,14 @@ export function createEmptySave() {
 
 function sanitizeCheckpoint(raw, waveCount) {
   if (!raw || typeof raw !== 'object') return null;
+  const chapter = raw.chapter ?? 0;
+  if (!Number.isInteger(chapter) || !LIMITS[chapter]) return null;
+  if (chapter) waveCount = LIMITS[chapter];
   const waveIndex = Number(raw.waveIndex);
   if (!Number.isInteger(waveIndex) || waveIndex < 0 || waveIndex >= waveCount) return null;
   return {
+    ...(raw.chapter !== undefined ? {chapter} : {}),
+    ...(chapter === 4 ? { altitude:[0,3200,11500][waveIndex] } : {}),
     waveIndex,
     health: clamp(Number(raw.health) || 0, 0, 100),
     energy: clamp(Number(raw.energy) || 0, 0, 100),
@@ -212,10 +218,11 @@ export function sanitizeSave(raw, waveCount = 3) {
   if (!completed && raw.checkpoint !== null && raw.checkpoint !== undefined) {
     checkpoint = sanitizeCheckpoint(raw.checkpoint, waveCount);
     // A stored checkpoint that fails validation marks the whole save as corrupt.
-    if (!checkpoint) return null;
+    if (!checkpoint || (checkpoint.chapter || 0) > progress(raw).unlocked) return null;
   }
   return {
     version: SAVE_VERSION,
+    ...progress(raw),
     completed,
     checkpoint,
     bestScore,
