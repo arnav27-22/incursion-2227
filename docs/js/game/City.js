@@ -520,7 +520,7 @@ export class City {
    * @param {object} profile quality profile
    * @param {{ reducedMotion?: boolean }} options
    */
-  constructor(renderer, profile, { reducedMotion = false } = {}) {
+  constructor(renderer, profile, { reducedMotion = false, environment } = {}) {
     this.renderer = renderer;
     this.profile = profile;
     this.reducedMotion = Boolean(reducedMotion);
@@ -539,8 +539,8 @@ export class City {
 
     // Generated PMREM environment probe (sunset sky + lit windows) for PBR
     // reflections; cheap, one-shot at build time.
-    this._environmentTexture = createEnvironmentMap(renderer);
-    applyEnvironment(this.scene, this._environmentTexture, profile);
+    this._environmentTexture = environment === undefined ? createEnvironmentMap(renderer) : null;
+    applyEnvironment(this.scene, environment ?? this._environmentTexture, profile);
 
     this.sky = buildSkyAndLights(this.scene, profile);
     this._buildTexturesAndMaterials();

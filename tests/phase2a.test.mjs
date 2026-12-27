@@ -56,3 +56,18 @@ test('a camera with an unobstructed target cannot fire through muzzle cover', ()
   GameSession.prototype._tryFire.call(game,true);
   assert.ok(impact > .37 && impact <= .4);
 });
+
+import { applyKnockback, createPlayerPhysicsState, stepPlayerPhysics } from '../docs/js/game/PlayerPhysics.js';
+
+test('acceleration is independent of heading and impulses push away from a hit', () => {
+  const straight = createPlayerPhysicsState();
+  const diagonal = createPlayerPhysicsState();
+  stepPlayerPhysics(straight, {moveX:1}, 1/60);
+  stepPlayerPhysics(diagonal, {moveX:1, moveZ:1}, 1/60);
+  assert.ok(Math.abs(straight.vx - Math.hypot(diagonal.vx, diagonal.vz)) < 1e-6);
+  applyKnockback(straight, 3, straight.z, 20);
+  assert.ok(straight.vx < 0);
+  const before = straight.vx;
+  applyKnockback(straight, straight.x, straight.z, 10);
+  assert.equal(straight.vx, before);
+});

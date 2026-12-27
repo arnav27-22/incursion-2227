@@ -4,8 +4,21 @@
  * World-space movement input is supplied by the controller; this module has no
  * DOM/Three.js dependency so it can be unit-tested in Node.
  */
-import { clamp, moveToward, resolveCircleAabb } from './Collision.js';
+import { clamp, resolveCircleAabb } from './Collision.js';
 import { PLAYER_STATS } from './PlayerState.js';
+
+const flatFloor = () => 0;
+
+/** Directional impulse applied only to penetrating hits, before collision resolution. */
+export function applyKnockback(state, fromX, fromZ, damage) {
+  const dx = state.x - fromX;
+  const dz = state.z - fromZ;
+  const distance = Math.hypot(dx, dz);
+  if (!(distance > 1e-5) || !(damage > 0)) return;
+  const impulse = Math.min(2.8, damage * .16) / distance;
+  state.vx += dx * impulse;
+  state.vz += dz * impulse;
+}
 
 export const PLAYER_RADIUS = 0.42;
 export const ARENA_HALF = 59;
@@ -68,7 +81,7 @@ export function stepPlayerPhysics(state, input, dt, options = {}) {
   const arenaHalf = options.arenaHalf ?? ARENA_HALF;
   const colliders = options.colliders || [];
   const surfaceHeightAt =
-    typeof options.surfaceHeightAt === 'function' ? options.surfaceHeightAt : () => 0;
+    typeof options.surfaceHeightAt === 'function' ? options.surfaceHeightAt : flatFloor;
   const step = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.05);
 
   state.hitWall = false;
@@ -115,8 +128,12 @@ export function stepPlayerPhysics(state, input, dt, options = {}) {
     const hasInput = strength > 0.01;
     const rate = hasInput ? c.groundAccel : c.groundDecel;
     const control = state.grounded ? 1 : c.airControl;
-    state.vx = moveToward(state.vx, desiredVx, rate * control * step);
-    state.vz = moveToward(state.vz, desiredVz, rate * control * step);
+    // Limit total acceleration rather than allowing faster diagonal starts.
+    const dx = desiredVx - state.vx;
+    const dz = desiredVz - state.vz;
+    const blend = Math.min(1, rate * control * step / (Math.hypot(dx, dz) || 1));
+    state.vx += dx * blend;
+    state.vz += dz * blend;
   }
 
   // Jump only from grounded state; no double jump.
@@ -179,8 +196,8 @@ export function stepPlayerPhysics(state, input, dt, options = {}) {
   }
 
   if (!state.grounded || state.vy > 0) {
+    state.y += (state.vy - .5 * c.gravity * step) * step;
     state.vy -= c.gravity * step;
-    state.y += state.vy * step;
     if (state.y <= ground) {
       if (!state.grounded) {
         state.landedImpact = Math.max(0, -state.vy);

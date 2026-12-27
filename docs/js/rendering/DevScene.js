@@ -84,6 +84,19 @@ export class DevScene {
     this.deck.add(this.flight);
   }
 
+  // Render-target contents are lost across WebGL context restoration.
+  releaseProbe() {
+    this.scene.environment = null;
+    this.environment?.dispose();
+    this.environment = null;
+  }
+
+  restoreProbe(renderer) {
+    this.environment = createEnvironmentMap(renderer);
+    this.scene.environment = this.environment;
+    return this.environment;
+  }
+
   setPointer(x,y) { this.pointer.set(x,y); }
 
   resize(width,height) {

@@ -13,6 +13,7 @@ import { PlayerState, PLAYER_STATS } from './PlayerState.js';
 import {
   ARENA_HALF,
   PLAYER_RADIUS,
+  applyKnockback,
   createPlayerPhysicsState,
   playerSpeed,
   resetPlayerPhysics,
@@ -81,7 +82,7 @@ export class GameSession {
     this.onPlayerDamaged = typeof options.onPlayerDamaged === 'function' ? options.onPlayerDamaged : () => {};
 
     // ---- World ------------------------------------------------------------
-    this.city = new City(renderer, profile, { reducedMotion: this._isReducedMotion() });
+    this.city = new City(renderer, profile, { reducedMotion: this._isReducedMotion(), environment: options.environment });
     this.scene = this.city.scene;
     this.colliders = this.city.colliders;
 
@@ -982,6 +983,7 @@ export class GameSession {
       this._addShake(0.52);
       this._emitSound('playPlayerHit');
       if (payload.originX !== undefined && payload.originZ !== undefined) {
+        applyKnockback(this.physics, payload.originX, payload.originZ, result.healthDamage);
         this._setDamageIndicator(payload.originX, payload.originZ);
       }
       this.effects.spawnBurst(payload.x, payload.y, payload.z, {
@@ -1163,6 +1165,15 @@ export class GameSession {
     this.camera.getWorldDirection(this._camDir);
   }
 
+  _muzzleClear(point) {
+    const p = this.physics;
+    const m = this.playerModel.getMuzzleWorldPosition(this._muzzlePos);
+    const dir = this._shotDir.set(m.x - p.x, m.y - p.y - 1.42, m.z - p.z);
+    if (nearestColliderHit(p.x, p.y + 1.42, p.z, dir.x, dir.y, dir.z, 1, this.colliders)) return false;
+    dir.subVectors(point, m);
+    return !nearestColliderHit(m.x, m.y, m.z, dir.x, dir.y, dir.z, 1, this.colliders);
+  }
+
   _updateAimIndicator() {
     const settings = this._getSettings();
     const origin = this.camera.position;
@@ -1184,13 +1195,13 @@ export class GameSession {
       const dz = candidate.drone.z - origin.z;
       const distance = Math.hypot(dx, dy, dz) || 1;
       const block = nearestColliderHit(origin.x, origin.y, origin.z, dx / distance, dy / distance, dz / distance, distance - 0.85, this.colliders);
-      this.crosshairTarget = !block;
+      this.crosshairTarget = !block && this._muzzleClear(candidate.drone);
       return;
     }
     const worldHit = nearestColliderHit(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, RIFLE.range, this.colliders);
     const worldT = worldHit ? worldHit.t : RIFLE.range;
     const target = this.drones.findShotTarget(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, Math.min(worldT, RIFLE.range));
-    this.crosshairTarget = Boolean(target);
+    this.crosshairTarget = Boolean(target) && this._muzzleClear(target);
   }
 
   _updatePresentation(dt) {

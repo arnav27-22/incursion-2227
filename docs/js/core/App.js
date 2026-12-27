@@ -220,7 +220,7 @@ export class App {
   _decideQuality() {
     const settingQuality = this.settings.quality !== 'auto' ? this.settings.quality : null;
     this.decision = resolveQualityTier({
-      override: this.options.quality || settingQuality,
+      override: settingQuality || this.options.quality,
       deviceMemory: this.capabilities.deviceMemory,
       hardwareConcurrency: this.capabilities.hardwareConcurrency,
       maxTextureSize: this.capabilities.maxTextureSize,
@@ -355,12 +355,18 @@ export class App {
     event.preventDefault();
     if (this.contextLost) return;
     this.contextLost = true;
+    if (this.game) this.game.scene.environment = null;
+    if (this.character) this.character.scene.environment = null;
+    this.scene?.releaseProbe();
     if (this.screen === 'playing') this.pauseGame('context');
     this.loop?.stop();
     this.ui.showNotice('Graphics context interrupted. Waiting for the browser to restore rendering…');
   }
 
   _onContextRestored() {
+    const probe = this.scene?.restoreProbe(this.renderer);
+    if (this.game) this.game.scene.environment = probe;
+    if (this.character) this.character.scene.environment = probe;
     this.contextLost = false;
     this.ui.showNotice('Graphics context restored.', { duration: 2200 });
     if (this.state === 'running' && !this.doc.hidden) {
@@ -668,6 +674,7 @@ export class App {
 
   _createGame(checkpoint) {
     this.game = new GameSession(this.renderer, this.quality.profile, {
+      environment: this.scene?.environment,
       input: this.input,
       audio: this.audio,
       settings: this.settings,
