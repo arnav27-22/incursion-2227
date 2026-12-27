@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#030812" />
     <meta
       name="description"
-      content="INCURSION 2227 is a cinematic browser-based 3D science-fiction action game. Phase 1: play FIRST CONTACT as AEGIS-7 and defend a fictional research campus from Incursion Drones."
+      content="INCURSION 2227 is a cinematic browser-based 3D science-fiction action game. Play FIRST CONTACT as AEGIS-7 and defend a fictional research campus from Incursion Drones."
     />
     <meta name="color-scheme" content="dark" />
     <title>INCURSION 2227 — First Contact</title>
@@ -30,85 +30,46 @@
            MAIN MENU
            ================================================================== -->
       <div id="menu" class="menu-layer" hidden>
-        <header class="masthead">
-          <div class="brand" aria-label="INCURSION 2227">
-            <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-              <ellipse
-                cx="20"
-                cy="20"
-                rx="17"
-                ry="7"
-                transform="rotate(-26 20 20)"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                class="brand-orbit"
-              />
-              <circle cx="20" cy="20" r="6.4" fill="currentColor" class="brand-planet" />
-              <circle cx="32.2" cy="12" r="2.1" fill="#39e6ff" class="brand-beacon" />
-            </svg>
-            <span class="brand-name">Incursion <strong>2227</strong></span>
-          </div>
-          <span class="phase-tag">
-            <span class="phase-dot" aria-hidden="true"></span>
-            Phase 1 · First Contact
-          </span>
-        </header>
 
         <main class="stage">
           <section class="hero" aria-labelledby="hero-title">
-            <p class="eyebrow" id="hero-eyebrow">AEGIS-7 · Mission 01 · First Contact</p>
+            <p class="eyebrow" id="hero-eyebrow">Mission 01 &nbsp; / &nbsp; First Contact</p>
             <h1 id="hero-title">
               <span class="title-word">Incursion</span>
               <span class="title-year">2227</span>
             </h1>
-            <p class="hero-copy">
-              The orbital picket is breached. You are the last AEGIS-7 frame standing between a
-              fictional research campus and the first wave of Incursion Drones.
-            </p>
 
             <nav class="menu-nav" aria-label="Main menu">
               <button id="btn-play" class="menu-item menu-item--primary" type="button">
-                <span class="menu-item-index" aria-hidden="true">01</span>
                 <span class="menu-item-label">Play Game</span>
-                <span class="menu-item-note">New mission</span>
               </button>
               <button id="btn-continue" class="menu-item" type="button" hidden>
-                <span class="menu-item-index" aria-hidden="true">02</span>
                 <span class="menu-item-label">Continue</span>
                 <span class="menu-item-note" id="continue-note">Checkpoint</span>
               </button>
               <button id="btn-settings" class="menu-item" type="button" data-open-panel="settings">
-                <span class="menu-item-index" aria-hidden="true">03</span>
                 <span class="menu-item-label">Settings</span>
-                <span class="menu-item-note">Graphics · Audio · Controls</span>
               </button>
               <button id="btn-controls" class="menu-item" type="button" data-open-panel="controls">
-                <span class="menu-item-index" aria-hidden="true">04</span>
                 <span class="menu-item-label">Controls</span>
-                <span class="menu-item-note">Keyboard · Mouse · Touch</span>
               </button>
               <button id="btn-intel" class="menu-item" type="button" data-open-panel="intel">
-                <span class="menu-item-index" aria-hidden="true">05</span>
                 <span class="menu-item-label">Mission Intel</span>
-                <span class="menu-item-note">Threat · Waves · Scoring</span>
+              </button>
+              <button id="btn-inspect" class="menu-item" type="button">
+                <span class="menu-item-label">Character Inspection</span>
               </button>
               <button id="btn-credits" class="menu-item" type="button" data-open-panel="credits">
-                <span class="menu-item-index" aria-hidden="true">06</span>
                 <span class="menu-item-label">Credits</span>
-                <span class="menu-item-note">Team · Tools · Disclosures</span>
               </button>
             </nav>
 
-            <p class="preview-note" id="preview-note">
-              Phase 1 playable prototype: one mission, procedural AEGIS-7 visuals and synthesised
-              audio. Single-player only — no campaign, multiplayer or competition submission yet.
-            </p>
+            <p class="preview-note" id="preview-note"></p>
           </section>
         </main>
 
         <footer class="site-footer">
-          <span class="footer-note">INCURSION 2227 · Phase 1 prototype · Not submitted to any competition</span>
+          <span class="footer-note">AEGIS-7 &nbsp; / &nbsp; Research District</span>
           <span class="footer-links">
             <a href="https://github.com/arnav27-22/incursion-2227" target="_blank" rel="noopener noreferrer">Source</a>
             <span aria-hidden="true">/</span>
@@ -137,7 +98,7 @@
               <div class="setting-row">
                 <label for="setting-quality">
                   Graphics quality
-                  <span class="setting-hint">Changing this rebuilds the renderer. During a mission the current wave restarts from its checkpoint.</span>
+                  <span class="setting-hint">Changing a graphics preset or detail option restarts the current wave. Resolution can be adjusted during a mission.</span>
                 </label>
                 <select id="setting-quality">
                   <option value="auto">Auto — device based</option>
@@ -147,6 +108,55 @@
                 </select>
               </div>
 
+              <div class="setting-row">
+                <label for="setting-resolutionScale">Render resolution cap<output for="setting-resolutionScale" id="value-resolutionScale"></output></label>
+                <input type="range" id="setting-resolutionScale" data-setting="resolutionScale" min="0.5" max="1" step="0.05" />
+              </div>
+              <div class="setting-row">
+                <label for="setting-shadowQuality">Directional shadows</label>
+                <select id="setting-shadowQuality" data-setting="shadowQuality">
+                  <option value="off">Off</option>
+                  <option value="auto">Auto</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <label for="setting-textureQuality">Texture quality</label>
+                <select id="setting-textureQuality" data-setting="textureQuality">
+                  <option value="auto">Auto</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <label for="setting-environmentDetail">Environmental detail</label>
+                <select id="setting-environmentDetail" data-setting="environmentDetail">
+                  <option value="auto">Auto</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <label for="setting-particleDensity">Particle density</label>
+                <select id="setting-particleDensity" data-setting="particleDensity">
+                  <option value="0.4">Sparse</option>
+                  <option value="0.7">Light</option>
+                  <option value="1">Standard</option>
+                  <option value="1.5">Dense</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <label for="setting-antialiasing">Anti-aliasing</label>
+                <select id="setting-antialiasing" data-setting="antialiasing">
+                  <option value="auto">Auto</option>
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </select>
+              </div>
               <div class="setting-row">
                 <label for="setting-master">
                   <span>Master volume</span>
@@ -163,6 +173,22 @@
                 <input id="setting-sfx" type="range" min="0" max="1" step="0.05" value="0.9" />
               </div>
 
+              <div class="setting-row">
+                <label for="setting-ambienceVolume">Ambience<output for="setting-ambienceVolume" id="value-ambienceVolume"></output></label>
+                <input type="range" id="setting-ambienceVolume" data-setting="ambienceVolume" min="0" max="1" step="0.05" />
+              </div>
+              <div class="setting-row">
+                <label for="setting-interfaceVolume">Interface<output for="setting-interfaceVolume" id="value-interfaceVolume"></output></label>
+                <input type="range" id="setting-interfaceVolume" data-setting="interfaceVolume" min="0" max="1" step="0.05" />
+              </div>
+              <div class="setting-row">
+                <label for="setting-fov">Field of view<output for="setting-fov" id="value-fov"></output></label>
+                <input type="range" id="setting-fov" data-setting="fov" min="54" max="80" step="1" />
+              </div>
+              <div class="setting-row">
+                <label for="setting-shoulderOffset">Shoulder offset<output for="setting-shoulderOffset" id="value-shoulderOffset"></output></label>
+                <input type="range" id="setting-shoulderOffset" data-setting="shoulderOffset" min="0" max="1" step="0.05" />
+              </div>
               <div class="setting-row">
                 <label for="setting-sensitivity">
                   <span>Look sensitivity</span>
@@ -224,6 +250,7 @@
                     <div><dt><kbd>F</kbd></dt><dd>Dodge burst with brief invulnerability</dd></div>
                     <div><dt><kbd>E</kbd></dt><dd>Hold to raise the energy shield</dd></div>
                     <div><dt><kbd>Q</kbd></dt><dd>Energy shockwave (short range, 6 s cooldown, 25 energy)</dd></div>
+                    <div><dt><kbd>X</kbd></dt><dd>Switch camera shoulder</dd></div>
                     <div><dt><kbd>R</kbd></dt><dd>Recentre the camera behind AEGIS-7</dd></div>
                     <div><dt><kbd>Esc</kbd> / <kbd>P</kbd></dt><dd>Pause</dd></div>
                   </dl>
@@ -312,7 +339,7 @@
                 </article>
               </div>
               <p class="panel-note">
-                Phase 1 scope: this one mission only. No campaign missions, progression system,
+                Scope: this one mission only. No campaign missions, progression system,
                 backend, multiplayer, leaderboards or competition submission exist in this build.
               </p>
             </section>
@@ -332,12 +359,8 @@
                   </dd>
                 </div>
                 <div>
-                  <dt>AI disclosure</dt>
-                  <dd>
-                    Code, procedural visuals and written materials in this repository were produced
-                    with AI assistance. No other model or service is credited because none
-                    contributed to this build.
-                  </dd>
+                  <dt>Phase 2A</dt>
+                  <dd>OpenCode and OpenAI Codex assisted with the procedural visuals, controls, audio and testing under Arnav Pagare’s direction.</dd>
                 </div>
                 <div>
                   <dt>AEGIS-7 visual reference</dt>
@@ -360,7 +383,7 @@
                 </div>
                 <div>
                   <dt>Competition status</dt>
-                  <dd>Phase 1 prototype. Not submitted to the Astra 6.3 Game Builders Challenge or any other competition.</dd>
+                  <dd>Single-player prototype. Not submitted to the Astra 6.3 Game Builders Challenge or any other competition.</dd>
                 </div>
               </dl>
               <p class="panel-note">
@@ -562,15 +585,11 @@
       </div>
 
       <!-- ==================================================================
-           DEVELOPMENT-ONLY CHARACTER VIEWER (?debug=character)
+           CHARACTER INSPECTION (?debug=character)
            ================================================================== -->
       <div id="character-panel" class="character-panel" hidden>
-        <p class="hud-kicker">Development viewer · ?debug=character</p>
+        <p class="hud-kicker">Character inspection</p>
         <h2>AEGIS-7</h2>
-        <p class="character-sub">
-          Procedural Phase 1 exo-frame built from chamfered armour shells. This inspection mode is
-          not part of normal gameplay.
-        </p>
         <div class="character-group" role="group" aria-label="Camera view">
           <p class="character-label">View</p>
           <div class="chip-row">
@@ -578,6 +597,7 @@
             <button class="chip-btn" type="button" data-view="rear">Rear</button>
             <button class="chip-btn" type="button" data-view="left">Left</button>
             <button class="chip-btn" type="button" data-view="right">Right</button>
+            <button class="chip-btn" type="button" data-view="quarter">¾ view</button>
             <button class="chip-btn" type="button" data-view="orbit">360° orbit</button>
           </div>
         </div>
@@ -591,6 +611,24 @@
             <button class="chip-btn" type="button" data-pose="shield">Shield</button>
             <button class="chip-btn" type="button" data-pose="jump">Jump</button>
             <button class="chip-btn" type="button" data-pose="defeat">Defeat</button>
+          </div>
+        </div>
+        <div class="character-group" role="group" aria-label="Focus">
+          <p class="character-label">Focus</p>
+          <div class="chip-row">
+            <button class="chip-btn" type="button" data-focus="full">Armour</button>
+            <button class="chip-btn" type="button" data-focus="helmet">Helmet</button>
+            <button class="chip-btn" type="button" data-focus="weapon">VK-7</button>
+          </div>
+          <input id="inspection-distance" aria-label="Camera distance" type="range" min="2.2" max="8.2" step="0.05" />
+        </div>
+        <div class="character-group" role="group" aria-label="Surface">
+          <p class="character-label">Surface</p>
+          <div class="chip-row">
+            <button class="chip-btn" type="button" data-material="full">Original</button>
+            <button class="chip-btn" type="button" data-material="clay">Clay</button>
+            <button class="chip-btn" type="button" data-material="metal">Metal</button>
+            <button class="chip-btn" type="button" data-material="wire">Wire</button>
           </div>
         </div>
         <button id="btn-character-exit" class="action-btn" type="button">Back to Menu</button>

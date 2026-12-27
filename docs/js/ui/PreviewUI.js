@@ -11,9 +11,8 @@ import {
 } from '../game/Mission.js';
 
 const DEFAULT_COPY = Object.freeze({
-  eyebrow: 'AEGIS-7 · Mission 01 · First Contact',
-  note:
-    'Phase 1 playable prototype: one mission, procedural AEGIS-7 visuals and synthesised audio. Single-player only — no campaign, multiplayer or competition submission yet.',
+  eyebrow: 'Mission 01   /   First Contact',
+  note: '',
 });
 
 const PANELS = Object.freeze({
@@ -187,6 +186,16 @@ export class PreviewUI {
         fn();
       });
     };
+    menuClick(doc.getElementById('btn-inspect'), () => this.h.onCharacterEnter?.());
+    this.menu.addEventListener('keydown', (event) => {
+      if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      const items = [...this.menu.querySelectorAll('.menu-item:not([hidden])')];
+      const index = items.indexOf(event.target);
+      if (index < 0) return;
+      event.preventDefault();
+      const delta = event.key === 'ArrowUp' ? -1 : 1;
+      items[(index + delta + items.length) % items.length].focus();
+    });
     menuClick(this.btnPlay, () => this.h.onPlay?.(), 'menu');
     menuClick(this.btnContinue, () => this.h.onContinue?.(), 'menu');
     for (const button of doc.querySelectorAll('[data-open-panel]')) {
@@ -209,6 +218,12 @@ export class PreviewUI {
         this.closeModal();
         return;
       }
+      if (this.screen === 'character') {
+        event.preventDefault();
+        this.h.onCharacterExit?.();
+        doc.getElementById('btn-inspect').focus();
+        return;
+      }
       // Escape while paused resumes play; while playing it is handled by Input (pause).
       if (this.screen === 'paused' && this.pauseMenu && !this.pauseMenu.hidden) {
         event.preventDefault();
@@ -227,6 +242,18 @@ export class PreviewUI {
       });
       el.addEventListener('change', () => this._sound('ui'));
     };
+    this.extraSettings = doc.querySelectorAll('[data-setting]');
+    for (const control of this.extraSettings) {
+      const key = control.dataset.setting;
+      if (control.type === 'range') {
+        range(control, key, () => {});
+      } else {
+        control.addEventListener('change', () => {
+          this._sound('ui');
+          this.h.onSettingChange?.(key, control.value);
+        });
+      }
+    }
     range(this.settingMaster, 'masterVolume', (value) => {
       if (this.outMaster) this.outMaster.textContent = `${Math.round(value * 100)}%`;
     });
@@ -269,7 +296,29 @@ export class PreviewUI {
     menuClick(this.btnRetry, () => this.h.onRetry?.(), 'ui');
     menuClick(this.btnResultMenu, () => this.h.onResultMenu?.(), 'ui');
 
-    // Character viewer (dev-only).
+    // Character inspection.
+    this.distance = doc.getElementById('inspection-distance');
+    this.distance.addEventListener('input', () => this.h.onCharacterDistance?.(this.distance.value));
+    for (const button of this.characterPanel.querySelectorAll('[data-material]')) {
+      menuClick(button, () => {
+        this._setActiveChip('data-material', button.dataset.material);
+        this.h.onCharacterMaterial?.(button.dataset.material);
+      }, 'ui');
+    }
+    for (const button of this.characterPanel.querySelectorAll('[data-focus]')) {
+      menuClick(button, () => {
+        const focus = button.dataset.focus;
+        this._setActiveChip('data-focus', focus);
+        if (focus === 'weapon') {
+          this._setActiveChip('data-pose', null);
+          this._setActiveChip('data-view', 'right');
+          this.h.onCharacterView?.('right');
+        } else if (!this.characterPanel.querySelector('[data-pose].is-active')) {
+          this._setActiveChip('data-pose', 'idle');
+        }
+        this.h.onCharacterFocus?.(focus);
+      }, 'ui');
+    }
     for (const button of this.characterPanel?.querySelectorAll('[data-view]') || []) {
       button.addEventListener('click', () => {
         this._sound('ui');
@@ -280,6 +329,9 @@ export class PreviewUI {
     for (const button of this.characterPanel?.querySelectorAll('[data-pose]') || []) {
       button.addEventListener('click', () => {
         this._sound('ui');
+        if (this.characterPanel.querySelector('[data-focus="weapon"].is-active')) {
+          this._setActiveChip('data-focus', 'full');
+        }
         this._setActiveChip('data-pose', button.dataset.pose);
         this.h.onCharacterPose?.(button.dataset.pose);
       });
@@ -299,6 +351,7 @@ export class PreviewUI {
 
   setRendererMode({ fallback = false, modeLabel, qualityLabel, note = null }) {
     this.app.classList.toggle('is-fallback', fallback);
+    this.doc.getElementById('btn-inspect').hidden = fallback;
     if (this.viewport) this.viewport.hidden = fallback;
     if (this.fallbackCanvas) this.fallbackCanvas.hidden = !fallback;
 
@@ -512,6 +565,12 @@ export class PreviewUI {
 
   syncSettings(settings) {
     if (!settings) return;
+    for (const control of this.extraSettings) {
+      const key = control.dataset.setting;
+      control.value = String(settings[key]);
+      const output = this.doc.getElementById('value-' + key);
+      if (output) output.textContent = key === 'fov' ? settings[key] + '°' : Math.round(settings[key] * 100) + '%';
+    }
     if (this.settingQuality) this.settingQuality.value = settings.quality;
     if (this.settingMaster) this.settingMaster.value = String(settings.masterVolume);
     if (this.outMaster) this.outMaster.textContent = `${Math.round(settings.masterVolume * 100)}%`;
@@ -747,11 +806,16 @@ export class PreviewUI {
   _setActiveChip(attribute, value) {
     if (!this.characterPanel) return;
     for (const button of this.characterPanel.querySelectorAll(`[${attribute}]`)) {
-      button.classList.toggle('is-active', button.getAttribute(attribute) === value);
+      const active = button.getAttribute(attribute) === value;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
     }
   }
 
-  setCharacterState({ view = null, pose = null } = {}) {
+  setCharacterState({ view = null, pose = null, distance } = {}) {
+    this.distance.value = String(distance);
+    this._setActiveChip('data-material', 'full');
+    this._setActiveChip('data-focus', 'full');
     if (view) this._setActiveChip('data-view', view);
     if (pose) this._setActiveChip('data-pose', pose);
   }

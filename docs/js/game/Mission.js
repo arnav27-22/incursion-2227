@@ -20,10 +20,10 @@ export const MISSION_WAVES = Object.freeze([
     index: 0,
     label: 'WAVE 1',
     title: 'Open assault',
-    brief: 'Two Incursion Drones converging from east and west.',
+    brief: 'Two Incursion Drones converging from the north gate and the east flank.',
     enemies: Object.freeze([
-      Object.freeze({ type: 'basic', from: 'west', x: -24, y: 4.4, z: -26 }),
-      Object.freeze({ type: 'basic', from: 'east', x: 24, y: 4.6, z: -26 }),
+      Object.freeze({ type: 'basic', from: 'north', x: -3, y: 4.5, z: 1 }),
+      Object.freeze({ type: 'basic', from: 'east', x: 24, y: 4.6, z: -8 }),
     ]),
   }),
   Object.freeze({

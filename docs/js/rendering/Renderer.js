@@ -1,6 +1,8 @@
 /**
  * INCURSION 2227 — Three.js WebGL2 renderer bootstrap.
- * WebGPU is intentionally not initialised in Phase 0; the baseline is WebGL2.
+ * WebGL2 only; shadows are enabled per effective quality profile. ACES filmic
+ * tone mapping with sRGB output keeps the warm-sunset / cool-sky palette under
+ * controlled highlights.
  */
 import * as THREE from '../../vendor/three/three.module.min.js';
 
@@ -8,6 +10,7 @@ export class RendererUnavailableError extends Error {
   constructor(message, cause) {
     super(message);
     this.name = 'RendererUnavailableError';
+    this.message = message;
     this.cause = cause;
   }
 }
@@ -16,7 +19,7 @@ export function createRenderer(canvas, profile) {
   try {
     const renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: profile.antialias,
+      antialias: Boolean(profile.antialias),
       alpha: false,
       depth: true,
       stencil: false,
@@ -28,10 +31,17 @@ export function createRenderer(canvas, profile) {
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
-    renderer.shadowMap.enabled = false;
-    renderer.setClearColor(0x030812, 1);
-    renderer.info.autoReset = true;
+    renderer.toneMappingExposure = profile.tier === 'low' ? 1.08 : 1.02;
+    renderer.shadowMap.enabled = Boolean(profile.shadows);
+    renderer.shadowMap.type =
+      profile.shadowType === 'pcfsoft'
+        ? THREE.PCFShadowMap
+        : profile.shadowType === 'pcf'
+          ? THREE.PCFShadowMap
+          : THREE.BasicShadowMap;
+    renderer.shadowMap.autoUpdate = true;
+    renderer.setClearColor(0x07111d, 1);
+    renderer.info.autoReset = false;
 
     return renderer;
   } catch (error) {

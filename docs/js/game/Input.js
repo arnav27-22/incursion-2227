@@ -10,7 +10,7 @@ const GAME_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'ShiftLeft', 'ShiftRight',
-  'Space', 'KeyQ', 'KeyE', 'KeyF', 'KeyR',
+  'Space', 'KeyQ', 'KeyE', 'KeyF', 'KeyR', 'KeyX',
 ]);
 
 export class Input {
@@ -35,6 +35,7 @@ export class Input {
     this.dodgeQueued = false;
     this.shockQueued = false;
     this.recenterQueued = false;
+    this.switchShoulderQueued = false;
     this.lookDX = 0;
     this.lookDY = 0;
 
@@ -237,6 +238,7 @@ export class Input {
     this.dodgeQueued = false;
     this.shockQueued = false;
     this.recenterQueued = false;
+    this.switchShoulderQueued = false;
     this.lookDX = 0;
     this.lookDY = 0;
     this._resetTouch();
@@ -313,6 +315,7 @@ export class Input {
     if (code === 'KeyF') this.dodgeQueued = true;
     if (code === 'KeyQ') this.shockQueued = true;
     if (code === 'KeyR') this.recenterQueued = true;
+    if (code === 'KeyX') this.switchShoulderQueued = true;
   }
 
   _onKeyUp(event) {
@@ -546,11 +549,13 @@ export class Input {
       dodge: this.dodgeQueued,
       shockwave: this.shockQueued,
       recenter: this.recenterQueued,
+      switchShoulder: this.switchShoulderQueued,
     };
     this.jumpQueued = false;
     this.dodgeQueued = false;
     this.shockQueued = false;
     this.recenterQueued = false;
+    this.switchShoulderQueued = false;
     return presses;
   }
 
@@ -567,7 +572,7 @@ export class Input {
   }
 
   hasPendingPresses() {
-    return this.jumpQueued || this.dodgeQueued || this.shockQueued || this.recenterQueued;
+    return this.jumpQueued || this.dodgeQueued || this.shockQueued || this.recenterQueued || this.switchShoulderQueued;
   }
 
   destroy() {

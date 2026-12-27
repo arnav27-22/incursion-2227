@@ -1,11 +1,11 @@
 /**
  * INCURSION 2227 — application lifecycle.
  * Coordinates the Phase 0 orbital backdrop (main menu), the Phase 1 playable
- * mission, the development-only character viewer, Canvas 2D compatibility
+ * mission, the character viewer, Canvas 2D compatibility
  * fallback, settings/save persistence, pause/results flow and debug telemetry.
  */
 import { detectCapabilities, parseOptions } from './Capabilities.js';
-import { QualityManager, resolveQualityTier } from './QualityManager.js';
+import { QualityManager, resolveEffectiveProfile, resolveQualityTier } from './QualityManager.js';
 import { GameLoop } from './GameLoop.js';
 import { PreviewUI } from '../ui/PreviewUI.js';
 import { createRenderer, applyRendererResolution } from '../rendering/Renderer.js';
@@ -96,6 +96,10 @@ export class App {
       onReplay: () => this._replayMission(),
       onRetry: () => this._retryFromResult(),
       onResultMenu: () => this._returnToMenu(),
+      onCharacterEnter: () => this._enterCharacter(),
+      onCharacterFocus: (focus) => this.character?.setFocus(focus),
+      onCharacterMaterial: (mode) => this.character?.setMaterialMode(mode),
+      onCharacterDistance: (value) => this.character?.setDistance(value),
       onCharacterView: (view) => this.character?.setView(view),
       onCharacterPose: (pose) => this.character?.setPose(pose),
       onCharacterExit: () => this._exitCharacter(),
@@ -117,6 +121,8 @@ export class App {
       this.audio = new AudioEngine({
         masterVolume: this.settings.masterVolume,
         sfxVolume: this.settings.sfxVolume,
+        ambienceVolume: this.settings.ambienceVolume,
+        interfaceVolume: this.settings.interfaceVolume,
       });
       this.ui.syncSettings(this.settings);
       this.ui.setReducedMotion(this.settings.reducedMotion);
@@ -221,7 +227,11 @@ export class App {
       coarsePointer: this.capabilities.coarsePointer,
       saveData: this.capabilities.saveData,
     });
-    this.quality = new QualityManager(this.decision.tier, { adaptive: this.options.adaptive });
+    this.quality = new QualityManager(this.decision.tier, {
+      adaptive: this.options.adaptive,
+      maxRenderScale: this.settings.resolutionScale,
+    });
+    this.quality.profile = resolveEffectiveProfile(this.quality.profile, this.settings);
   }
 
   async _initWebGL() {
@@ -231,7 +241,7 @@ export class App {
     const renderer = createRenderer(this.ui.viewport, this.quality.profile);
     this.renderer = renderer;
 
-    this.ui.setStatus('Building orbital backdrop');
+    this.ui.setStatus('Preparing launch platform');
     await nextFrame();
 
     this.scene = new DevScene(renderer, this.quality.profile, {
@@ -483,30 +493,35 @@ export class App {
   }
 
   _onSettingChange(key, value) {
-    const previousQuality = this.settings.quality;
+    const previous = this.settings[key];
     this.settings = this.settingsStore.save({ ...this.settings, [key]: value });
     this.ui.syncSettings(this.settings);
     this._refreshStorageWarning(false);
 
-    if (key === 'masterVolume' || key === 'sfxVolume') {
+    if (key.endsWith('Volume')) {
       this.audio?.setVolumes({
         masterVolume: this.settings.masterVolume,
         sfxVolume: this.settings.sfxVolume,
+        ambienceVolume: this.settings.ambienceVolume,
+        interfaceVolume: this.settings.interfaceVolume,
       });
     }
     if (key === 'reducedMotion') this._applyReducedMotion();
-    if (key === 'quality') {
-      // An explicit in-app choice supersedes a diagnostic ?quality= URL override.
-      if (this.options.quality) this.options.quality = null;
-      if (this.settings.quality !== previousQuality) this._onQualityPreferenceChanged();
+    if (key === 'resolutionScale' && this.quality.setMaxRenderScale(this.settings.resolutionScale)) {
+      this._applyAdaptiveResolution();
     }
+    if (key === 'quality') this.options.quality = null;
+    const rebuild = ['quality', 'shadowQuality', 'textureQuality', 'environmentDetail', 'antialiasing', 'particleDensity'];
+    if (rebuild.includes(key) && previous !== this.settings[key]) this._onQualityPreferenceChanged();
   }
 
   async _onQualityPreferenceChanged() {
-    if (this.mode !== 'webgl' || this._qualityRebuilding) return;
-    const previousTier = this.quality?.tier;
+    if (this.mode !== 'webgl') return;
+    if (this._qualityRebuilding) {
+      this._pendingProfile = true;
+      return;
+    }
     this._decideQuality();
-    if (!this.quality || this.quality.tier === previousTier) return;
 
     this._qualityRebuilding = true;
     try {
@@ -516,6 +531,10 @@ export class App {
       this._fail(error);
     } finally {
       this._qualityRebuilding = false;
+      if (this._pendingProfile && this.state === 'running') {
+        this._pendingProfile = false;
+        this._onQualityPreferenceChanged();
+      }
     }
   }
 
@@ -653,6 +672,7 @@ export class App {
       audio: this.audio,
       settings: this.settings,
       getSettings: () => this.settings,
+      onShoulderChange: (side) => this._onSettingChange('shoulderSide', side),
       reducedMotion: this.settings.reducedMotion,
       checkpoint: checkpoint || null,
       onWaveStart: (info) => this._onWaveStart(info),
@@ -797,7 +817,7 @@ export class App {
     this._enterMenu();
   }
 
-  // ---- Character viewer (dev-only) -----------------------------------------
+  // ---- Character inspection -----------------------------------------
 
   _enterCharacter() {
     if (this.mode !== 'webgl') {
@@ -813,10 +833,11 @@ export class App {
     this.input?.setEnabled(false);
     this.audio?.setPaused(false);
     this.character = new CharacterViewer(this.renderer, this.quality.profile, {
+      environment: this.scene?.environment,
       reducedMotion: this.settings.reducedMotion,
     });
     this.character.resize(this._viewport.width, this._viewport.height);
-    this.ui.setCharacterState({ view: 'front', pose: 'idle' });
+    this.ui.setCharacterState({ view: 'quarter', pose: 'idle', distance: this.character.distance });
     this._setScreen('character');
     this.ui.focusPrimary('character');
   }
@@ -858,6 +879,7 @@ export class App {
     if (this.state !== 'running' || this.contextLost || this._qualityRebuilding) return;
 
     try {
+      this.renderer?.info.reset();
       this._elapsed += dt;
       let renderedWhat = 'backdrop';
 

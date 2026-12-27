@@ -72,6 +72,7 @@ export class GameSession {
     this.reducedMotion = Boolean(options.reducedMotion);
     this.checkpoint = options.checkpoint || null;
 
+    this.onShoulderChange = options.onShoulderChange;
     this.onWaveStart = typeof options.onWaveStart === 'function' ? options.onWaveStart : () => {};
     this.onWaveClear = typeof options.onWaveClear === 'function' ? options.onWaveClear : () => {};
     this.onCheckpoint = typeof options.onCheckpoint === 'function' ? options.onCheckpoint : () => {};
@@ -85,7 +86,7 @@ export class GameSession {
     this.colliders = this.city.colliders;
 
     const maxParticles = profile.tier === 'high' ? 320 : profile.tier === 'medium' ? 250 : 200;
-    this.effects = new Effects(this.scene, { maxParticles });
+    this.effects = new Effects(this.scene, { maxParticles: Math.round(maxParticles * (profile.particleScale ?? 1)) });
     this.drones = new DroneSystem({
       colliders: this.colliders,
       arenaHalf: ARENA_HALF,
@@ -94,16 +95,20 @@ export class GameSession {
     this.scene.add(this.drones.group);
 
     // ---- AEGIS-7 avatar ---------------------------------------------------
-    this.playerModel = new AegisModel();
+    this.playerModel = new AegisModel({ quality: profile?.tier || 'medium', textureSize: profile.textureSize });
     this.scene.add(this.playerModel.root);
     this.animator = new AegisAnimator(this.playerModel, { reducedMotion: this._isReducedMotion() });
     this._buildAvatarExtras();
 
     // ---- Camera -----------------------------------------------------------
-    this.camera = new THREE.PerspectiveCamera(64, 1, 0.08, 280);
+    const baseFov = this._resolveBaseFov();
+    this.camera = new THREE.PerspectiveCamera(baseFov, 1, 0.08, 280);
     this.camYaw = PLAYER_SPAWN.yaw + Math.PI;
-    this.camPitch = 0.25;
-    this.currentFov = 64;
+    this.camPitch = 0.015;
+    this.baseFov = baseFov;
+    this.currentFov = baseFov;
+    this.shoulderSide = this.settings.shoulderSide === 'left' ? -1 : 1;
+    this.shoulderBlend = this.shoulderSide;
     this._lookIdle = 0;
     this._recentering = false;
     this._recenterTarget = this.camYaw;
@@ -139,7 +144,7 @@ export class GameSession {
     this._spreadSeed = 0x2227;
     this.movingRecently = false;
     this.damageIndicators = { front: 0, right: 0, back: 0, left: 0 };
-    this.pending = { jump: false, dodge: false, shockwave: false, recenter: false };
+    this.pending = { jump: false, dodge: false, shockwave: false, recenter: false, switchShoulder: false };
     this._wasLanded = false;
     this._lastAimHeld = false;
 
@@ -147,10 +152,13 @@ export class GameSession {
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._v3 = new THREE.Vector3();
+    this._aimBlend = 0;
+    this._landingDip = 0;
     this._pivot = new THREE.Vector3();
     this._offset = new THREE.Vector3();
     this._camPos = new THREE.Vector3();
     this._camDir = new THREE.Vector3();
+    this._aimPoint = new THREE.Vector3();
     this._shotDir = new THREE.Vector3();
     this._camRight = new THREE.Vector3();
     this._camUp = new THREE.Vector3();
@@ -191,8 +199,25 @@ export class GameSession {
     this.shieldGroup.name = 'Aegis-Energy-Shield';
     this.shieldGroup.visible = false;
     this._shieldGeometry = new THREE.SphereGeometry(1.18, 20, 14);
-    this._shieldMaterial = new THREE.MeshBasicMaterial({
-      color: 0x39e6ff,
+    this._shieldMaterial = new THREE.ShaderMaterial({
+      uniforms: { strength: { value: 0 }, tick: { value: 0 } },
+      vertexShader: `varying float edge;
+        varying vec3 local;
+        void main(){
+          vec4 v = modelViewMatrix * vec4(position,1.);
+          local = position;
+          edge = 1. - abs(dot(normalize(normalMatrix * normal),normalize(-v.xyz)));
+          gl_Position = projectionMatrix * v;
+        }`,
+      fragmentShader: `varying float edge;
+        varying vec3 local;
+        uniform float strength, tick;
+        void main(){
+          float rim = pow(max(0.,edge),2.2);
+          float wave = pow(.5+.5*cos(10.*local.y-tick+sin(6.*local.x)),12.);
+          gl_FragColor=vec4(mix(vec3(.035,.51,.92),vec3(.58,1.,1.),rim),
+            .018 + rim*.85 + wave*.13 + strength*.25);
+        }`,
       transparent: true,
       opacity: 0.12,
       side: THREE.DoubleSide,
@@ -254,9 +279,11 @@ export class GameSession {
     resetPlayerPhysics(this.physics, PLAYER_SPAWN);
     this.modelYaw = PLAYER_SPAWN.yaw;
     this.camYaw = PLAYER_SPAWN.yaw + Math.PI;
-    this.camPitch = 0.25;
-    this.currentFov = 64;
-    this.camera.fov = 64;
+    this.camPitch = 0.015;
+    this._aimBlend = 0;
+    this._landingDip = 0;
+    this.currentFov = this.baseFov;
+    this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this._lookIdle = 0;
     this._recentering = false;
@@ -286,6 +313,7 @@ export class GameSession {
     this.pending.dodge = false;
     this.pending.shockwave = false;
     this.pending.recenter = false;
+    this.pending.switchShoulder = false;
     this.movingRecently = false;
     this.drones.clearAll();
     this.effects.reset();
@@ -362,7 +390,7 @@ export class GameSession {
   // ---- Per-frame update ---------------------------------------------------
 
   update(dt) {
-    if (this.finished) return;
+    if (this.paused || this.finished) return;
     const stepDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1);
 
     // Presses are latched until a fixed step consumes them.
@@ -372,6 +400,7 @@ export class GameSession {
       if (presses.dodge) this.pending.dodge = true;
       if (presses.shockwave) this.pending.shockwave = true;
       if (presses.recenter) this.pending.recenter = true;
+      if (presses.switchShoulder) this.pending.switchShoulder = true;
     }
     this._applyLook(stepDt);
     // Refresh the camera before simulation so hitscan rays use this frame's aim.
@@ -414,6 +443,17 @@ export class GameSession {
       if (canControl) {
         this._recentering = true;
         this._recenterTarget = this.modelYaw + Math.PI;
+      }
+    }
+
+    if (this.pending.switchShoulder) {
+      this.pending.switchShoulder = false;
+      // Keep the stored preference in sync so it persists across sessions.
+      this.shoulderSide *= -1;
+      const nextSide = this.shoulderSide > 0 ? 'right' : 'left';
+      if (this.settings.shoulderSide !== nextSide) {
+        this.settings = { ...this.settings, shoulderSide: nextSide };
+        this.onShoulderChange?.(nextSide);
       }
     }
 
@@ -772,17 +812,27 @@ export class GameSession {
       this._shotDir.addScaledVector(this._camRight, ox2).addScaledVector(this._camUp, oy2).normalize();
     }
 
-    const worldHit = nearestColliderHit(
-      ox, oy, oz,
-      this._shotDir.x, this._shotDir.y, this._shotDir.z,
-      RIFLE.range,
-      this.colliders,
-    );
-    const worldT = worldHit ? worldHit.t : RIFLE.range;
-    const droneHit = this.drones.findShotTarget(
-      ox, oy, oz,
-      this._shotDir.x, this._shotDir.y, this._shotDir.z,
-      Math.min(worldT, RIFLE.range),
+    // Resolve the reticle first. Trace again from the shoulder through the barrel
+    // and from the muzzle to that point, including cover closer than the camera ray.
+    const dir = this._shotDir;
+    const cover = nearestColliderHit(ox, oy, oz, dir.x, dir.y, dir.z, RIFLE.range, this.colliders);
+    const target = this.drones.findShotTarget(ox, oy, oz, dir.x, dir.y, dir.z, cover?.t ?? RIFLE.range);
+    this._aimPoint.copy(origin).addScaledVector(dir, target?.t ?? cover?.t ?? RIFLE.range);
+    const muzzle = this.playerModel.getMuzzleWorldPosition(this._muzzlePos);
+    const p = this.physics;
+    dir.set(muzzle.x - p.x, muzzle.y - p.y - 1.42, muzzle.z - p.z);
+    const barrelLength = dir.length();
+    dir.normalize();
+    const blocked = nearestColliderHit(p.x, p.y + 1.42, p.z, dir.x, dir.y, dir.z, barrelLength, this.colliders);
+    if (blocked) muzzle.addScaledVector(dir, blocked.t - barrelLength - 0.01);
+    dir.subVectors(this._aimPoint, muzzle);
+    const reach = Math.min(RIFLE.range, dir.length() + 0.03);
+    dir.normalize();
+    const worldHit = blocked ? { box: blocked.box, t: 0 } :
+      nearestColliderHit(muzzle.x, muzzle.y, muzzle.z, dir.x, dir.y, dir.z, reach, this.colliders);
+    const worldT = worldHit?.t ?? reach;
+    const droneHit = !blocked && this.drones.findShotTarget(
+      muzzle.x, muzzle.y, muzzle.z, dir.x, dir.y, dir.z, worldT,
     );
 
     let endX;
@@ -808,11 +858,12 @@ export class GameSession {
       });
       this._showHitMarker(destroyed);
     } else if (worldHit) {
-      endX = ox + this._shotDir.x * worldT;
-      endY = oy + this._shotDir.y * worldT;
-      endZ = oz + this._shotDir.z * worldT;
+      endX = muzzle.x + this._shotDir.x * worldT;
+      endY = muzzle.y + this._shotDir.y * worldT;
+      endZ = muzzle.z + this._shotDir.z * worldT;
       this.effects.impactSparks(endX, endY, endZ, {
         enemy: false,
+        surface: worldHit.box,
         count: 6,
         dirX: this._shotDir.x,
         dirY: this._shotDir.y,
@@ -820,13 +871,11 @@ export class GameSession {
       });
       this._emitSound('playImpact');
     } else {
-      endX = ox + this._shotDir.x * RIFLE.range;
-      endY = oy + this._shotDir.y * RIFLE.range;
-      endZ = oz + this._shotDir.z * RIFLE.range;
+      endX = muzzle.x + this._shotDir.x * reach;
+      endY = muzzle.y + this._shotDir.y * reach;
+      endZ = muzzle.z + this._shotDir.z * reach;
     }
 
-    this.playerModel.root.updateMatrixWorld(true);
-    this.playerModel.getMuzzleWorldPosition(this._muzzlePos);
     this.effects.muzzleFlash(this._muzzlePos.x, this._muzzlePos.y, this._muzzlePos.z, {
       enemy: false,
       scale: aimHeld ? 0.52 : 0.6,
@@ -868,9 +917,12 @@ export class GameSession {
       case 'playerHit':
         this._handlePlayerHit(payload);
         break;
+      case 'enemyAlert':
+        this._emitSound('playDroneAlert', payload.drone);
+        break;
       case 'enemyFire':
         this.effects.muzzleFlash(payload.x, payload.y, payload.z, { enemy: true, scale: 0.5 });
-        this._emitSound('playEnemyRifle');
+        this._emitSound('playEnemyRifle', payload);
         break;
       case 'projectileImpact':
         this.effects.impactSparks(payload.x, payload.y, payload.z, { enemy: false, count: 4 });
@@ -965,7 +1017,7 @@ export class GameSession {
   _handleDroneDestroyed(payload) {
     const reinforced = payload.type === 'reinforced';
     this.effects.explosion(payload.x, payload.y, payload.z, { reinforced });
-    this._emitSound('playExplosion', reinforced);
+    this._emitSound('playExplosion', reinforced, payload);
     const dist = Math.hypot(payload.x - this.physics.x, payload.z - this.physics.z);
     this._addShake(reinforced ? 0.5 : 0.34);
     void dist;
@@ -1010,8 +1062,9 @@ export class GameSession {
       if (raised) {
         this.shieldGroup.position.set(p.x, p.y + 1.0, p.z);
         const pulse = Math.sin(this.visualTime * 4.6) * 0.5 + 0.5;
-        this._shieldMaterial.opacity = 0.09 + pulse * 0.035 + this.shieldFlash * 0.2;
-        this._shieldWireMaterial.opacity = 0.12 + pulse * 0.035 + this.shieldFlash * 0.32;
+        this._shieldMaterial.uniforms.strength.value = this.shieldFlash;
+        this._shieldMaterial.uniforms.tick.value = this._isReducedMotion() ? 0 : this.visualTime * 3;
+        this._shieldWireMaterial.opacity = 0.026 + pulse * 0.012 + this.shieldFlash * 0.32;
         const scale = 1 + this.shieldFlash * 0.05;
         this.shieldGroup.scale.set(scale, scale * 1.12, scale);
       }
@@ -1031,12 +1084,21 @@ export class GameSession {
     void dt;
   }
 
+  _resolveBaseFov() {
+    const raw = Number(this._getSettings().fov);
+    const fov = Number.isFinite(raw) ? clamp(raw, 54, 80) : 64;
+    return fov;
+  }
+
   _updateCamera(dt) {
     const step = Math.max(0, Number(dt) || 0);
     const p = this.physics;
     const aim = Boolean(this.input && this.input.aimHeld && this.player.isAlive && this.pendingOutcome === null);
-    const targetFov = aim ? 46 : 64;
-    if (step > 0 || this.currentFov !== targetFov) {
+    const baseFov = this._resolveBaseFov();
+    this._aimBlend += (Number(aim) - this._aimBlend) * (1 - Math.exp(-step * 13));
+    this._landingDip *= Math.exp(-step * 10);
+    const targetFov = aim ? baseFov * 0.72 : baseFov;
+    if (step > 0) {
       const blend = step > 0 ? 1 - Math.exp(-step * 12) : 1;
       this.currentFov += (targetFov - this.currentFov) * blend;
       if (Math.abs(this.currentFov - this.camera.fov) > 0.01) {
@@ -1045,16 +1107,30 @@ export class GameSession {
       }
     }
 
-    const dist = (aim ? 3.85 : 5.9) + (this.input && this.input.touchMode ? 0.3 : 0);
-    const shift = aim ? 0.56 : 0.66;
+    // Blend the shoulder side smoothly when the player switches sides.
+    if (step > 0) {
+      const blend = 1 - Math.exp(-step * 9);
+      this.shoulderBlend += (this.shoulderSide - this.shoulderBlend) * blend;
+    }
+    const settings = this._getSettings();
+    const offsetPref = clamp(Number(settings.shoulderOffset ?? 0.75), 0, 1);
+
+    // Cinematic closer framing: exploration ~4.1 m, aiming ~2.6 m.
+    const sprintFactor = p.grounded ? clamp((playerSpeed(p) - 4.4) / (7.2 - 4.4), 0, 1) * 0.35 : 0;
+    const dist = THREE.MathUtils.lerp(4.1 + sprintFactor, 2.62, this._aimBlend) + (this.input && this.input.touchMode ? 0.34 : 0);
+    const shift = (0.62 + 0.12 * this._aimBlend) * (0.35 + offsetPref * 0.9) * this.shoulderBlend;
+    const height = 1.66 - 0.06 * this._aimBlend - this._landingDip;
     const cosP = Math.cos(this.camPitch);
     const sinP = Math.sin(this.camPitch);
     const rightX = Math.cos(this.camYaw);
     const rightZ = -Math.sin(this.camYaw);
-    this._pivot.set(p.x + rightX * shift, p.y + 1.58, p.z + rightZ * shift);
+    this._pivot.set(p.x, p.y + height, p.z);
+    this._offset.set(rightX * shift, 0, rightZ * shift);
+    const sideHit = cameraBoomFraction(this._pivot, this._offset, this.colliders, 0.18);
+    this._pivot.addScaledVector(this._offset, sideHit === null ? 1 : Math.max(0, sideHit - 0.05));
     this._offset.set(
       Math.sin(this.camYaw) * cosP * dist,
-      sinP * dist + 0.16,
+      sinP * dist + 0.12,
       Math.cos(this.camYaw) * cosP * dist,
     );
 
@@ -1065,7 +1141,6 @@ export class GameSession {
     if (this._camPos.y < 0.3) this._camPos.y = 0.3;
 
     // Optional camera shake (suppressed by the setting or reduced motion).
-    const settings = this._getSettings();
     if (this._shake > 0.001) {
       this._shakeTime += step;
       const scale = settings.cameraShake && !this._isReducedMotion() ? 1 : 0;
@@ -1144,10 +1219,13 @@ export class GameSession {
       localX,
       localZ,
       recoil: Math.min(1.2, this.recoil),
+      dodging: p.dodgeTimer > 0,
+      discharge: clamp(1 - (PLAYER_STATS.shockwaveCooldown - this.player.shockwaveCooldown) * 2.8, 0, 1),
       damage: clamp(this.player.lastDamageAmount / 26, 0, 1),
       landed,
     });
     this._wasLanded = false;
+    if (landed && !this._isReducedMotion()) this._landingDip = 0.09;
 
     this._updateCamera(dt);
     this._updateAimIndicator();
@@ -1157,6 +1235,7 @@ export class GameSession {
       const nearest = this.drones.nearestDistanceTo(p.x, p.z);
       const active = Number.isFinite(nearest) && this.drones.aliveCount > 0 && this.pendingOutcome === null;
       const proximity = active ? clamp(1 - nearest / 28, 0, 1) : 0;
+      this.audio.updateWorld(dt, this.physics, this.camera);
       this.audio.updateDroneHum(active, proximity);
     }
   }

@@ -1,6 +1,6 @@
 {
   "name": "incursion-2227",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "A cinematic browser-based 3D science-fiction action game featuring planetary incursion, orbital combat and futuristic warfare.",
@@ -13,7 +13,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "validate": "node tools/validate.mjs",
-    "test": "node --test tests/quality.test.mjs tests/noise.test.mjs tests/gameplay.test.mjs",
+    "test": "node --test tests/quality.test.mjs tests/noise.test.mjs tests/gameplay.test.mjs tests/combat-art.test.mjs tests/phase2a.test.mjs",
     "check": "npm run validate && npm test"
   },
   "dependencies": {

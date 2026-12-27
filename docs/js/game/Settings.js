@@ -2,6 +2,10 @@
  * INCURSION 2227 — versioned settings and mission save persistence.
  * All storage access is wrapped: private browsing, quota errors and corrupted
  * JSON degrade to in-memory defaults instead of breaking startup.
+ *
+ * Phase 2A adds graphics/audio/camera fields to the same v1 settings blob.
+ * Older v1 blobs without those fields sanitise to defaults, so the storage key
+ * and version remain backward compatible.
  */
 import { clamp } from './Collision.js';
 
@@ -11,16 +15,30 @@ export const SETTINGS_VERSION = 1;
 export const SAVE_VERSION = 1;
 
 export const QUALITY_CHOICES = Object.freeze(['auto', 'low', 'medium', 'high']);
+export const SHADOW_CHOICES = Object.freeze(['auto', 'off', 'low', 'medium', 'high']);
+export const DETAIL_CHOICES = Object.freeze(['auto', 'low', 'medium', 'high']);
+export const AA_CHOICES = Object.freeze(['auto', 'on', 'off']);
 
 export const DEFAULT_SETTINGS = Object.freeze({
   version: SETTINGS_VERSION,
   quality: 'auto',
+  resolutionScale: 1,
+  shadowQuality: 'auto',
+  textureQuality: 'auto',
+  environmentDetail: 'auto',
+  particleDensity: 1,
+  antialiasing: 'auto',
   masterVolume: 0.8,
   sfxVolume: 0.9,
+  ambienceVolume: 0.7,
+  interfaceVolume: 0.85,
   mouseSensitivity: 1,
   cameraShake: true,
   reducedMotion: false,
   touchAimAssist: true,
+  fov: 64,
+  shoulderSide: 'right',
+  shoulderOffset: 0.75,
 });
 
 export function createDefaultSettings({ reducedMotion = false } = {}) {
@@ -32,25 +50,42 @@ function sanitizeBoolean(value, fallback) {
 }
 
 function sanitizeNumber(value, min, max, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
   return clamp(number, min, max);
+}
+
+function sanitizeChoice(value, choices, fallback) {
+  return choices.includes(value) ? value : fallback;
 }
 
 /** Coerces any stored value into a safe, complete settings object. */
 export function sanitizeSettings(raw, defaults = DEFAULT_SETTINGS) {
   const base = { ...DEFAULT_SETTINGS, ...defaults };
   const source = raw && typeof raw === 'object' ? raw : {};
-  const quality = QUALITY_CHOICES.includes(source.quality) ? source.quality : base.quality;
+  const quality = sanitizeChoice(source.quality, QUALITY_CHOICES, base.quality);
+  const shoulderSide = source.shoulderSide === 'left' ? 'left' : 'right';
   return {
     version: SETTINGS_VERSION,
     quality,
+    resolutionScale: sanitizeNumber(source.resolutionScale, 0.5, 1, base.resolutionScale),
+    shadowQuality: sanitizeChoice(source.shadowQuality, SHADOW_CHOICES, base.shadowQuality),
+    textureQuality: sanitizeChoice(source.textureQuality, DETAIL_CHOICES, base.textureQuality),
+    environmentDetail: sanitizeChoice(source.environmentDetail, DETAIL_CHOICES, base.environmentDetail),
+    particleDensity: sanitizeNumber(source.particleDensity, 0.4, 1.5, base.particleDensity),
+    antialiasing: sanitizeChoice(source.antialiasing, AA_CHOICES, base.antialiasing),
     masterVolume: sanitizeNumber(source.masterVolume, 0, 1, base.masterVolume),
     sfxVolume: sanitizeNumber(source.sfxVolume, 0, 1, base.sfxVolume),
+    ambienceVolume: sanitizeNumber(source.ambienceVolume, 0, 1, base.ambienceVolume),
+    interfaceVolume: sanitizeNumber(source.interfaceVolume, 0, 1, base.interfaceVolume),
     mouseSensitivity: sanitizeNumber(source.mouseSensitivity, 0.25, 3, base.mouseSensitivity),
     cameraShake: sanitizeBoolean(source.cameraShake, base.cameraShake),
     reducedMotion: sanitizeBoolean(source.reducedMotion, base.reducedMotion),
     touchAimAssist: sanitizeBoolean(source.touchAimAssist, base.touchAimAssist),
+    fov: sanitizeNumber(source.fov, 54, 80, base.fov),
+    shoulderSide,
+    shoulderOffset: sanitizeNumber(source.shoulderOffset, 0, 1, base.shoulderOffset),
   };
 }
 

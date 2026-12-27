@@ -1,6 +1,8 @@
 /**
  * INCURSION 2227 — quality tiers, resolution capping and adaptive resolution.
  * Targets, not measured guarantees. See PERFORMANCE_BUDGET.md.
+ * Phase 2A adds graphics-detail fields and a pure override resolver so every
+ * user-facing graphics setting maps to real renderer/scene behaviour.
  */
 
 export const QUALITY_TIERS = Object.freeze(['low', 'medium', 'high']);
@@ -20,6 +22,17 @@ export const QUALITY_PROFILES = Object.freeze({
     atmosphereGeometry: Object.freeze([40, 24]),
     moonGeometry: Object.freeze([20, 14]),
     planetTexture: Object.freeze([512, 256]),
+    // Phase 2A detail profile.
+    shadows: false,
+    shadowMapSize: 0,
+    shadowType: 'basic',
+    textureSize: 128,
+    detail: 'low',
+    particleScale: 0.75,
+    envReflections: false,
+    cloudLayers: 2,
+    grassDensity: 0.45,
+    skyRadius: 190,
   }),
   medium: Object.freeze({
     tier: 'medium',
@@ -35,6 +48,16 @@ export const QUALITY_PROFILES = Object.freeze({
     atmosphereGeometry: Object.freeze([48, 28]),
     moonGeometry: Object.freeze([24, 16]),
     planetTexture: Object.freeze([768, 384]),
+    shadows: true,
+    shadowMapSize: 1024,
+    shadowType: 'pcf',
+    textureSize: 256,
+    detail: 'medium',
+    particleScale: 1,
+    envReflections: true,
+    cloudLayers: 4,
+    grassDensity: 0.8,
+    skyRadius: 190,
   }),
   high: Object.freeze({
     tier: 'high',
@@ -50,8 +73,72 @@ export const QUALITY_PROFILES = Object.freeze({
     atmosphereGeometry: Object.freeze([56, 36]),
     moonGeometry: Object.freeze([32, 20]),
     planetTexture: Object.freeze([1024, 512]),
+    shadows: true,
+    shadowMapSize: 2048,
+    shadowType: 'pcfsoft',
+    textureSize: 512,
+    detail: 'high',
+    particleScale: 1.25,
+    envReflections: true,
+    cloudLayers: 5,
+    grassDensity: 1,
+    skyRadius: 190,
   }),
 });
+
+const DETAIL_LEVELS = Object.freeze(['low', 'medium', 'high']);
+
+/**
+ * Resolves user graphics overrides into an effective immutable profile.
+ * Tiers keep their resolution caps and FPS targets; overrides only tune the
+ * features that are genuinely implemented by the renderer and scenes.
+ */
+export function resolveEffectiveProfile(profile, settings = {}) {
+  if (!profile) return profile;
+  const tierIndex = Math.max(0, QUALITY_TIERS.indexOf(profile.tier));
+  const next = { ...profile };
+
+  const detailChoice = DETAIL_LEVELS.includes(settings.environmentDetail)
+    ? settings.environmentDetail
+    : profile.detail || QUALITY_TIERS[tierIndex];
+  next.detail = detailChoice;
+  next.detailLevel = DETAIL_LEVELS.indexOf(detailChoice);
+  next.grassDensity = detailChoice === 'low' ? 0.4 : detailChoice === 'medium' ? 0.75 : 1;
+
+  const texChoice = DETAIL_LEVELS.includes(settings.textureQuality)
+    ? settings.textureQuality
+    : detailChoice;
+  next.textureSize = texChoice === 'low' ? 128 : texChoice === 'medium' ? 256 : 512;
+
+  const shadowChoice = ['off', 'low', 'medium', 'high'].includes(settings.shadowQuality)
+    ? settings.shadowQuality
+    : 'auto';
+  if (shadowChoice === 'off') {
+    next.shadows = false;
+    next.shadowMapSize = 0;
+  } else if (shadowChoice !== 'auto') {
+    next.shadows = true;
+    next.shadowMapSize = shadowChoice === 'low' ? 512 : shadowChoice === 'medium' ? 1024 : 2048;
+    next.shadowType = shadowChoice === 'high' ? 'pcfsoft' : 'pcf';
+  } else if (next.shadows) {
+    // Respect explicit environment detail on otherwise capable tiers.
+    if (detailChoice === 'low' && profile.tier === 'medium') {
+      next.shadows = false;
+      next.shadowMapSize = 0;
+    }
+  }
+
+  const aaChoice = settings.antialiasing;
+  if (aaChoice === 'on') next.antialias = true;
+  else if (aaChoice === 'off') next.antialias = false;
+
+  const density = Number(settings.particleDensity);
+  const densityScale = Number.isFinite(density) ? Math.min(1.5, Math.max(0.4, density)) : 1;
+  next.particleScale = (profile.particleScale || 1) * densityScale;
+  next.envReflections = Boolean(next.envReflections && detailChoice !== 'low');
+  next.cloudLayers = next.cloudLayers || 3;
+  return Object.freeze(next);
+}
 
 /**
  * Choose a tier from lightweight fingerprints. Missing hints resolve
@@ -102,7 +189,7 @@ export function resolveQualityTier({
 
 /**
  * Pixel ratio that keeps the internal frame height at or below the tier cap,
- * then applies the adaptive render scale.
+ * then applies the adaptive render scale and optional user resolution cap.
  */
 export function computeEffectivePixelRatio(
   viewportWidth,
@@ -110,14 +197,16 @@ export function computeEffectivePixelRatio(
   devicePixelRatio,
   profile,
   renderScale = 1,
+  resolutionScale = 1,
 ) {
   const width = Math.max(1, Number(viewportWidth) || 1);
   const height = Math.max(1, Number(viewportHeight) || 1);
   const dpr = Math.max(1, Number(devicePixelRatio) || 1);
   const scale = Math.min(1, Math.max(profile.minRenderScale, Number(renderScale) || 1));
+  const cap = Math.min(1, Math.max(0.5, Number(resolutionScale) || 1));
   const heightCap = profile.maxInternalHeight / height;
   const base = Math.min(dpr, profile.maxPixelRatio, heightCap);
-  return Math.max(0.35, base * scale);
+  return Math.max(0.35, base * Math.min(scale, cap));
 }
 
 export function computeInternalResolution(viewportWidth, viewportHeight, pixelRatio) {
@@ -128,7 +217,7 @@ export function computeInternalResolution(viewportWidth, viewportHeight, pixelRa
 }
 
 export class QualityManager {
-  constructor(tier = 'medium', { adaptive = true, windowSeconds = 1 } = {}) {
+  constructor(tier = 'medium', { adaptive = true, windowSeconds = 1, maxRenderScale = 1 } = {}) {
     if (!QUALITY_TIERS.includes(tier)) {
       throw new Error(`Unknown quality tier: ${tier}`);
     }
@@ -136,12 +225,24 @@ export class QualityManager {
     this.profile = QUALITY_PROFILES[tier];
     this.adaptive = Boolean(adaptive);
     this.windowSeconds = windowSeconds;
-    this.renderScale = 1;
+    this.maxRenderScale = Math.min(1, Math.max(0.5, Number(maxRenderScale) || 1));
+    this.renderScale = this.maxRenderScale;
     this.fps = null;
     this._frames = 0;
     this._time = 0;
     this._graceWindows = 2;
     this._healthyWindows = 0;
+  }
+
+  setMaxRenderScale(scale) {
+    const next = Math.min(1, Math.max(0.5, Number(scale) || 1));
+    if (next === this.maxRenderScale) return false;
+    this.maxRenderScale = next;
+    // A deliberate cap change takes effect immediately, including an increase
+    // on a fixed-refresh display that cannot reach the recovery threshold.
+    this.renderScale = next;
+    this._healthyWindows = 0;
+    return true;
   }
 
   effectivePixelRatio(viewportWidth, viewportHeight, devicePixelRatio) {
@@ -151,6 +252,7 @@ export class QualityManager {
       devicePixelRatio,
       this.profile,
       this.renderScale,
+      this.maxRenderScale,
     );
   }
 
@@ -183,18 +285,21 @@ export class QualityManager {
     }
     if (!this.adaptive) return false;
 
-    const { targetFps, minRenderScale } = this.profile;
+    const { targetFps } = this.profile;
+    const minScale = Math.min(this.profile.minRenderScale, this.maxRenderScale);
+    const maxScale = this.maxRenderScale;
 
-    if (this.fps < targetFps * 0.86 && this.renderScale > minRenderScale + 1e-6) {
-      this.renderScale = Math.max(minRenderScale, Number((this.renderScale - 0.1).toFixed(2)));
+    if (this.fps < targetFps * 0.86 && this.renderScale > minScale + 1e-6) {
+      this.renderScale = Math.max(minScale, Number((this.renderScale - 0.1).toFixed(2)));
+      if (this.renderScale > maxScale) this.renderScale = maxScale;
       this._healthyWindows = 0;
       return true;
     }
 
-    if (this.fps > targetFps * 1.15 && this.renderScale < 1 - 1e-6) {
+    if (this.fps > targetFps * 1.15 && this.renderScale < maxScale - 1e-6) {
       this._healthyWindows += 1;
       if (this._healthyWindows >= 4) {
-        this.renderScale = Math.min(1, Number((this.renderScale + 0.05).toFixed(2)));
+        this.renderScale = Math.min(maxScale, Number((this.renderScale + 0.05).toFixed(2)));
         this._healthyWindows = 0;
         return true;
       }
