@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## Phase 2B · city and atmospheric flight
+
+Approved for local review. Extend FIRST CONTACT through BLACKOUT, FALLEN DISTRICT, LAST LAUNCH and BREAKING ATMOSPHERE. Full orbital combat and planetary collision remain out of scope. Prior phase sections are historical.
+
 Operating instructions for AI coding agents and automation working on **INCURSION 2227**.
 
 ## Phase 2A review branch

@@ -1,5 +1,9 @@
 # Roadmap
 
+## Phase 2B · city and atmospheric flight
+
+Approved for local review. Extend FIRST CONTACT through BLACKOUT, FALLEN DISTRICT, LAST LAUNCH and BREAKING ATMOSPHERE. Full orbital combat and planetary collision remain out of scope. Prior phase sections are historical.
+
 ## Phase 2A · approved graphics and game feel pass
 
 The 0.3.0 review branch revises FIRST CONTACT only. The two-domain milestone below remains unapproved. Review the comparison in [the visual report](reports/phase-2a/README.md) before promoting the branch to main.

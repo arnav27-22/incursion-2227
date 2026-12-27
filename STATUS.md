@@ -1,5 +1,11 @@
 # STATUS.md
 
+## Phase 2B · city and atmospheric flight
+
+Approved for local review. Extend FIRST CONTACT through BLACKOUT, FALLEN DISTRICT, LAST LAUNCH and BREAKING ATMOSPHERE. Full orbital combat and planetary collision remain out of scope. Prior phase sections are historical.
+
+- 2B.1 Rechecked Phase 2A at 8d64db0. Validation 371, tests 56 and build passed. Low reference 54 FPS headless, 49.95 visible with outliers. Removed unused CPU texture generation from joint batching.
+
 ## Phase 2A · 0.3.0 review branch
 
 **Final local checks passed.** 371 validator checks, 56 Node tests and a successful Vite production build. Vite warned about the 834.72 kB minified JavaScript chunk (220.70 kB gzip). Pages still serves docs directly. The static subpath test recorded 54.0 / 49.0 / 28.67 average headless FPS at Low / Medium / High. Focused visible Low averaged 49.95 FPS. See PERFORMANCE_BUDGET.md for frame-time spikes and measurement limits.

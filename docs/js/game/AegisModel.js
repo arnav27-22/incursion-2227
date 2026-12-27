@@ -13,7 +13,7 @@
  */
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { GeometryBatch, mergeTransformed } from '../utilities/geometry.js';
-import { createArmorTextureSet, createBrushedMetalTexture } from '../utilities/textures.js';
+import { createArmorTextureSet } from '../utilities/textures.js';
 
 export const AEGIS_GROUP_NAMES = Object.freeze([
   'Root', 'Pelvis', 'Spine', 'Chest', 'Neck', 'Helmet',
@@ -129,14 +129,7 @@ function prismGeometry(points, depth, bevel = 0.012, q = QUALITY.medium) {
 
 export function createAegisMaterials(textureSize = 256) {
   const ceramicMaps = createArmorTextureSet(textureSize, { base: '#e7deca', wear: '#8d8374' });
-  const accentMaps = createArmorTextureSet(Math.max(128, textureSize >> 1), { base: '#f07418', wear: '#7c3a10', accent: true });
-  const brushed = createBrushedMetalTexture(Math.max(128, textureSize >> 1));
-  const textures = [];
-  for (const maps of [ceramicMaps, accentMaps]) {
-    if (maps) textures.push(maps.map, maps.roughnessMap);
-  }
-  if (brushed) textures.push(brushed);
-
+  const textures = ceramicMaps ? [ceramicMaps.map, ceramicMaps.roughnessMap] : [];
   const standard = (color, options = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.25, ...options });
   const materials = {
     ivory: standard(0xf2ead9, {
@@ -150,15 +143,12 @@ export function createAegisMaterials(textureSize = 256) {
     metal: standard(0x606a77, {
       roughness: 0.34,
       metalness: 0.86,
-      map: brushed || null,
       roughnessMap: ceramicMaps?.roughnessMap || null,
       envMapIntensity: 1.25,
     }),
     accent: standard(0xff7a1a, {
       roughness: 0.46,
       metalness: 0.24,
-      map: accentMaps?.map || null,
-      roughnessMap: accentMaps?.roughnessMap || null,
       emissive: 0x2b0c00,
       emissiveIntensity: 0.22,
       envMapIntensity: 0.8,
