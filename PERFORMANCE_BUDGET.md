@@ -1,5 +1,31 @@
 # Performance Budget
 
+## 0.3.0 · static subpath measurements
+
+| Tier | Buffer | Mean FPS | Median FPS | 1% low | Frame ms p50 / p95 / p99 | Calls min / mean / max | Peak triangles | Geometries / textures | Ready ms |
+|---|---|---:|---:|---:|---|---|---:|---|---:|
+| low | 864 × 540 | 54 | 60.24 | 6.02 | 16.6 / 18 / 50.2 | 72 / 72.96 / 78 | 46,282 | 95 / 18 | 7875 |
+| medium | 1152 × 720 | 49 | 59.17 | 19.26 | 16.9 / 34.5 / 50 | 117 / 118.12 / 123 | 114,392 | 96 / 21 | 1963 |
+| high | 1440 × 900 | 28.67 | 30.03 | 12.05 | 33.3 / 50.3 / 66.9 | 117 / 118.08 / 123 | 170,540 | 96 / 21 | 5497 |
+| Low window | 864 × 540 | 49.95 | 60.24 | 3.46 | 16.6 / 25 / 83.2 | 55 / 68.92 / 81 | 46,752 | 95 / 18 | 7201 |
+
+**Method.** Chrome on the local Windows laptop, 1440 × 900 CSS pixels at DPR 1. The first three rows used headless Chrome for six seconds each. The last row used headed Chrome for ten seconds, with document visibility reported as visible and focus reported as True. These short runs use real-time frame callbacks. They do not establish sustained performance.
+
+Serve the unchanged docs tree under /incursion-2227/ locally, with no HTTP compression. Start with a fresh profile, clear the HTTP cache between tiers, open ?debug=stats&adaptive=0&quality=low (or medium or high), hide debug readouts and play. Restart the mission five times from spawn, allowing eight animation frames after each restart. Measure from the same fixed opening position facing the HQ, with enemies active. After isolated draw counts, warm up 16 frames. Sample requestAnimationFrame intervals and renderer.info after each frame. Mean FPS is 1000 divided by mean frame time. The 1% low uses the mean of the slowest 1% of intervals rounded up to whole frames. Ignore the first partial interval. Ready time is navigation start to the app ready attribute, including initial scene generation. Tier order, background tasks and shader caching affect timing.
+
+**Draw calls.** The renderer resets counters once before each frame. A second render with one group hidden at a time attributed 32 Low calls to the district, 22 to the suit and 13 to drones. Five remaining calls include sky and other objects. On Medium and High these counts were 55, 44, 13 and 5 respectively, including shadow work. Counts during combat vary with projectiles and effects.
+
+**Transfer and memory.** Each headless navigation transferred 1,315,231 bytes including estimated headers, with 1,304,131 bytes of response bodies. This local test does not measure GitHub’s compression or network latency. Geometry and texture counts stayed constant through the five restarts on every tier. Sampled JS heap in MB before and after five restarts follows.
+
+- low — 30.5 → 29.4
+- medium — 52.0 → 44.1
+- high — 59.3 → 65.4
+- Low window — 29.7 → 28.5
+
+Heap measurements include browser garbage collection and transient allocations. The High increase warrants a longer soak. No claim of leak-free behavior is made. See [headless samples](reports/phase-2a/headless.json) and [window samples](reports/phase-2a/window.json). The memory triples give geometry count, texture count and sampled JS heap bytes.
+
+## Phase 1 archive
+
 This document separates **design targets** from **actual measurements**. Phase 1 adds the playable *FIRST CONTACT* mission and its smoke measurements (section 4.2). All gameplay numbers so far are **headless-Chrome smoke measurements on the baseline laptop**, not a visible-window GPU benchmark. Re-measure on real hardware at every phase and record real numbers before claiming a target is met.
 
 ## 1. Baseline hardware

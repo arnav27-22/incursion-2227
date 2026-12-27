@@ -1,5 +1,11 @@
 # Third-Party Licences and Notices
 
+## 0.3.0 review
+
+No new external runtime assets, libraries or packages were added. Existing Three.js and tooling notices continue to apply.
+
+---
+
 INCURSION 2227's original code and content are currently `UNLICENSED` (all rights reserved by the creator). The project depends on the third-party software below. Their licences apply to their respective works; nothing here grants a licence to the original project.
 
 ## Runtime libraries distributed in `docs/`

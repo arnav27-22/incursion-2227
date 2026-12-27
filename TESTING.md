@@ -1,5 +1,17 @@
 # Testing
 
+## Phase 2A · browser checks
+
+**Final local checks passed.** 371 validator checks, 56 Node tests and a successful Vite production build. Vite warned about the 834.72 kB minified JavaScript chunk (220.70 kB gzip). Pages still serves docs directly. The static subpath test recorded 54.0 / 49.0 / 28.67 average headless FPS at Low / Medium / High. Focused visible Low averaged 49.95 FPS. See PERFORMANCE_BUDGET.md for frame-time spikes and measurement limits.
+
+See [captures, comparison and measurements](reports/phase-2a/README.md). Used isolated Chrome profiles and CDP against the local app. The character viewer exposed front/rear/side/quarter view and focus actions. Desktop checks opened all menu panels, played the mission, paused, resumed, returned, retried after natural defeat and continued after reload. Automated target tracking and mouse fire completed waves 1–3, all eight kills, victory and Replay. This is a functional test, not a player difficulty assessment.
+
+Chrome touch emulation ran at 390 × 844 and 844 × 390. Concurrent movement, fire and shield produced a changed position, shots and a raised shield. Shockwave and pause responded in landscape. A jump tap was sent, but the single sample did not establish airborne motion. Movement and jump have separate deterministic unit coverage. Both forced Canvas 2D and disabled WebGL showed the compatibility gate. Quality rebuild, saved preference precedence and malformed storage recovery passed. Web Audio reached running after a button gesture in muted test Chrome. See KNOWN_ISSUES for the context restoration warning and remaining manual checks.
+
+The following sections retain the 0.2.0 test record.
+
+---
+
 **Scope tested:** Phase 1 — *FIRST CONTACT* playable mission, menu, HUD, settings/save, touch input, synthesized audio, character viewer, Canvas 2D fallback gate, plus Phase 0 regressions (renderer tiers, adaptive scaling, fallback boot). Phase 1 work was completed and verified on 2026-12-27.
 
 All browser results below are **manual smoke evidence** from temporary headless-Chrome DevTools scripts run from outside the repository on the baseline laptop. They are not an automated CI browser suite, not a visible-window GPU benchmark and not cross-browser certification. Where a check was not performed it is listed in section 6.

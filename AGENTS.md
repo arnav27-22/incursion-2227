@@ -2,6 +2,10 @@
 
 Operating instructions for AI coding agents and automation working on **INCURSION 2227**.
 
+## Phase 2A review branch
+
+The creator approved 0.3.0 graphics and game feel changes to FIRST CONTACT. Use STATUS.md and reports/phase-2a/README.md for this branch. The original Phase 1 scope and counts below describe main before promotion. Preserve the private suit reference exclusion. Do not publish this replacement before visual review. The ground-to-orbit milestone remains gated. Phase 2A includes Codex assistance.
+
 ## Project identity
 
 - **Game:** INCURSION 2227 — a cinematic, third-person, browser-based 3D sci-fi action game.

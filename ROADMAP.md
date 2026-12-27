@@ -1,5 +1,11 @@
 # Roadmap
 
+## Phase 2A · approved graphics and game feel pass
+
+The 0.3.0 review branch revises FIRST CONTACT only. The two-domain milestone below remains unapproved. Review the comparison in [the visual report](reports/phase-2a/README.md) before promoting the branch to main.
+
+---
+
 This roadmap is a **plan**, not a record of completed work. Phases 0 and 1 are implemented. Dates are intentionally omitted; phases advance when their exit criteria are met and the creator approves the next scope.
 
 ## Phase summary

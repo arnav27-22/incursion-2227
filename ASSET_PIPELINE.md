@@ -1,5 +1,11 @@
 # Asset Pipeline
 
+## 0.3.0 procedural assets
+
+See [asset inventory](ASSET_MANIFEST.md). The suit, weapon, drones, district, planets, reflection environment and audio are generated locally. No imported GLB or downloaded texture is required. The private reference remains outside the deployed tree.
+
+---
+
 **Current state (Phase 1):** all runtime content is original code, procedural geometry/textures and synthesized Web Audio; there are no production GLB, image, audio or font files. `docs/assets/*` still contain only `.gitkeep` placeholders. The creator-supplied AEGIS-7 visual reference exists at `references/Incursion-Suit.png` (kept untracked and not deployed). Phase 1 did **not** add a GLB loader or GLB asset proof. This document defines the path for adding assets without breaking the lightweight/static/GitHub Pages constraints.
 
 ## 1. Principles

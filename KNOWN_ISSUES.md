@@ -1,5 +1,15 @@
 # Known Issues
 
+## 0.3.0 review notes
+
+- The procedural suit and city are stylized. Some arm poses clip the stock or leave gaps around the grip. Foliage and traffic remain simplified. The planets use procedural landmasses, not geographic Earth imagery.
+- Low still exceeds the approximate 60-call goal. Frame-time outliers and restart heap growth need longer profiling. High should be reserved for faster GPUs.
+- The WebGL loss extension paused play and restoration resumed rendering in Chrome. A subsequent teardown produced INVALID_OPERATION resource deletion warnings. Check repeated loss and recovery on hardware before promotion.
+- Touch verification used emulation. Native mobile input, pointer lock, fullscreen transitions and audible speaker output need manual verification. Checkpoint recovery uses the existing most recent wave save. There is no arbitrary wave picker.
+- No promotion to main or live Pages verification for this branch. Earlier entries below describe Phase 1.
+
+---
+
 Last reviewed: 2026-12-27 (Phase 1). This file lists real limitations and defects only. Planned features missing by design are described in `ROADMAP.md` and `GAME_DESIGN.md`, not as bugs.
 
 ## Scope limitations (by design in Phase 1)

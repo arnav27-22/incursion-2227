@@ -1,5 +1,13 @@
 # Graphics Pipeline
 
+## 0.3.0 graphics changes
+
+The title and mission use buildSkyAndLights with procedural cloud noise, analytic planet shading and a generated reflection probe. The title uses two spheres and a separate lightweight skyline. The mission uses one incurring world behind the district. Low uses projected contact shading. Medium and High enable directional shadow maps by default. The renderer uses ACES and sRGB. No bloom pass is active.
+
+AEGIS-7 uses local joint batches with linear colour and surface coefficients. The visor remains separate. Each animated pivot updates independently. The optical shield uses a view-angle shader and animated bands. There is no screen-space refraction. The sections below describe the previous version.
+
+---
+
 This document covers the visual identity and the implemented rendering pipeline — the retained Phase 0 orbital foundation and the Phase 1 gameplay/HUD layer — plus planned future stages. Everything marked implemented exists in `docs/`; everything else is a plan.
 
 ## 1. Visual identity

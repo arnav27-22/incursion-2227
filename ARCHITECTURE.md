@@ -1,5 +1,11 @@
 # Architecture
 
+## 0.3.0 additions
+
+DevScene owns the deck, character and reflection probe. CharacterViewer and City borrow the probe. City owns the gameplay sky and district. App releases and regenerates the shared probe on context loss and restoration. App resets renderer statistics once per frame. GameSession traces from the camera to select a point, then checks the player-to-muzzle and muzzle-to-target segments against cover. The two v1 storage keys are unchanged. The remainder documents Phase 1.
+
+---
+
 This document describes what actually exists after Phase 1 and the boundaries future phases must respect. Items for later phases are labelled **planned**.
 
 ## 1. Architectural goals

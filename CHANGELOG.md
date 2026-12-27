@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.3.0] — Phase 2A review candidate
+
+- Revised AEGIS-7, VK-7, drone visuals, district, lighting, sky, title scene, inspection and effects.
+- Added shoulder controls, camera smoothing, muzzle obstruction checks, sound buses and graphics overrides.
+- Fixed the in-progress boot syntax error. Preserved FIRST CONTACT, two storage keys and the static docs deployment layout.
+- See [visual evidence and performance](reports/phase-2a/README.md).
+
 Planned Phase 2 work: two-domain ground-to-orbit vertical slice. See `ROADMAP.md`. No unreleased code exists yet.
 
 ## [0.2.0] — 2026-12-27 — Phase 1: First playable 3D combat mission

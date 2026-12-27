@@ -1,5 +1,22 @@
 # STATUS.md
 
+## Phase 2A · 0.3.0 review branch
+
+**Final local checks passed.** 371 validator checks, 56 Node tests and a successful Vite production build. Vite warned about the 834.72 kB minified JavaScript chunk (220.70 kB gzip). Pages still serves docs directly. The static subpath test recorded 54.0 / 49.0 / 28.67 average headless FPS at Low / Medium / High. Focused visible Low averaged 49.95 FPS. See PERFORMANCE_BUDGET.md for frame-time spikes and measurement limits.
+
+The creator approved the ground-mission graphics pass. The deployed 0.2.0 record below is historical. No orbital mission, submission or production deployment is part of this branch.
+
+- A. Reviewed the 32 Phase 1 captures, private reference and recorded 1440 × 900 baseline. Reproduced a duplicate declaration blocking boot.
+- B–C. Merged stationary joint surfaces and kept the animated hierarchy. Low, Medium and High use 17,944, 24,520 and 52,216 suit triangles.
+- D–F. Added a shared sky design, sunset reflections, district detailing, revised HQ and moving procedural planets.
+- G–H. Repaired boot and implemented shoulder transitions, muzzle obstruction tests, movement poses, drone articulation, pooled impacts and spatial sound.
+- I–J. Integrated the launch deck, inspection UI, expanded settings and per-frame counters. Verified menu, inspection and mission startup in Chrome.
+- K. Automated aim cleared all waves and eight enemies. Verified replay, defeat, retry, return to menu and Continue after reload. See the [review report](reports/phase-2a/README.md) for evidence and limitations.
+
+## Phase 1 archive
+
+---
+
 **Last verified:** 2026-12-27
 **Current phase:** Phase 1 — First playable 3D combat mission — **COMPLETE**
 **Competition status:** Not submitted. This is **not** the competition build. The *FIRST CONTACT* mission is the only playable content; there is no campaign, orbital combat, melee, backend, multiplayer or submission automation.

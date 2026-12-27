@@ -1,5 +1,11 @@
 # CREDITS.md
 
+## 0.3.0 review branch
+
+INCURSION 2227 was created by Arnav Pagare. The Phase 2A working tree included earlier in-progress changes. OpenAI Codex assisted with implementation, integration, verification and documentation under the creator’s direction. The original Phase 1 credits below apply to that release.
+
+---
+
 ## Project
 
 **INCURSION 2227** — a cinematic third-person 3D sci-fi action game for the browser.

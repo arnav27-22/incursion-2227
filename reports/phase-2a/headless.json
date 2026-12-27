@@ -1,0 +1,212 @@
+{
+  "low": {
+    "resolution": [
+      864,
+      540
+    ],
+    "frames": 324,
+    "avgFPS": 54,
+    "medianFPS": 60.24,
+    "slowestPercentFPS": 6.02,
+    "timeMs": [
+      16.6,
+      18,
+      50.2
+    ],
+    "drawCalls": [
+      72,
+      72.96,
+      78
+    ],
+    "triangles": 46282,
+    "memory": [
+      [
+        95,
+        18,
+        30484310
+      ],
+      [
+        95,
+        18,
+        31600250
+      ],
+      [
+        95,
+        18,
+        32694450
+      ],
+      [
+        95,
+        18,
+        27217374
+      ],
+      [
+        95,
+        18,
+        28307850
+      ],
+      [
+        95,
+        18,
+        29356670
+      ]
+    ],
+    "groupCounts": {
+      "district": 37,
+      "suit": 22,
+      "drones": 24
+    },
+    "contributions": {
+      "district": 32,
+      "suit": 22,
+      "drones": 13,
+      "other": 5
+    },
+    "bodyBytes": 1304131,
+    "transferBytes": 1315231,
+    "planet": true,
+    "renderer": "WebKit WebGL",
+    "readyMs": 7875,
+    "errors": []
+  },
+  "medium": {
+    "resolution": [
+      1152,
+      720
+    ],
+    "frames": 294,
+    "avgFPS": 49,
+    "medianFPS": 59.17,
+    "slowestPercentFPS": 19.26,
+    "timeMs": [
+      16.9,
+      34.5,
+      50
+    ],
+    "drawCalls": [
+      117,
+      118.12,
+      123
+    ],
+    "triangles": 114392,
+    "memory": [
+      [
+        96,
+        21,
+        52040649
+      ],
+      [
+        96,
+        21,
+        53081773
+      ],
+      [
+        96,
+        21,
+        41522545
+      ],
+      [
+        96,
+        21,
+        42445213
+      ],
+      [
+        96,
+        21,
+        43297893
+      ],
+      [
+        96,
+        21,
+        44144013
+      ]
+    ],
+    "groupCounts": {
+      "district": 59,
+      "suit": 22,
+      "drones": 24
+    },
+    "contributions": {
+      "district": 55,
+      "suit": 44,
+      "drones": 13,
+      "other": 5
+    },
+    "bodyBytes": 1304131,
+    "transferBytes": 1315231,
+    "planet": true,
+    "renderer": "WebKit WebGL",
+    "readyMs": 1963,
+    "errors": []
+  },
+  "high": {
+    "resolution": [
+      1440,
+      900
+    ],
+    "frames": 172,
+    "avgFPS": 28.67,
+    "medianFPS": 30.03,
+    "slowestPercentFPS": 12.05,
+    "timeMs": [
+      33.3,
+      50.3,
+      66.9
+    ],
+    "drawCalls": [
+      117,
+      118.08,
+      123
+    ],
+    "triangles": 170540,
+    "memory": [
+      [
+        96,
+        21,
+        59317798
+      ],
+      [
+        96,
+        21,
+        60526754
+      ],
+      [
+        96,
+        21,
+        61803114
+      ],
+      [
+        96,
+        21,
+        62985006
+      ],
+      [
+        96,
+        21,
+        64181214
+      ],
+      [
+        96,
+        21,
+        65351638
+      ]
+    ],
+    "groupCounts": {
+      "district": 59,
+      "suit": 22,
+      "drones": 24
+    },
+    "contributions": {
+      "district": 55,
+      "suit": 44,
+      "drones": 13,
+      "other": 5
+    },
+    "bodyBytes": 1304131,
+    "transferBytes": 1315231,
+    "planet": true,
+    "renderer": "WebKit WebGL",
+    "readyMs": 5497,
+    "errors": []
+  }
+}
