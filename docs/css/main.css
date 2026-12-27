@@ -1,0 +1,163 @@
+/* ==========================================================================
+   INCURSION 2227 — main.css
+   Design tokens, reset, full-viewport canvas layers and shared primitives.
+   Palette: deep navy, signal orange, ceramic ivory, energy cyan.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  --navy-950: #02060f;
+  --navy-900: #030812;
+  --navy-800: #061221;
+  --navy-700: #0a2138;
+
+  --ivory: #f3ead8;
+  --ivory-dim: #c4bba9;
+  --ivory-muted: rgba(243, 234, 216, 0.64);
+  --ivory-faint: rgba(243, 234, 216, 0.42);
+
+  --orange: #ff7a1a;
+  --orange-soft: #ffab6d;
+  --cyan: #39e6ff;
+  --cyan-soft: #9cefff;
+
+  --line: rgba(243, 234, 216, 0.16);
+  --line-soft: rgba(243, 234, 216, 0.1);
+  --panel: rgba(3, 9, 19, 0.72);
+
+  --font-display: "Bahnschrift", "DIN Alternate", "Franklin Gothic Medium", "Trebuchet MS",
+    "Segoe UI", sans-serif;
+  --font-body: "Segoe UI", "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+
+  --page-pad: clamp(1.25rem, 5vw, 5.5rem);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: var(--navy-900);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  overflow: hidden;
+  background: var(--navy-900);
+  color: var(--ivory);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font: inherit;
+}
+
+::selection {
+  background: rgba(255, 122, 26, 0.85);
+  color: var(--navy-950);
+}
+
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 4px;
+}
+
+.app {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--navy-900);
+}
+
+.viewport {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Left-weighted legibility veil and bottom vignette over the live canvas. */
+.screen-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(2, 6, 15, 0.9) 0%,
+      rgba(2, 6, 15, 0.7) 27%,
+      rgba(2, 6, 15, 0.26) 48%,
+      rgba(2, 6, 15, 0) 63%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(2, 6, 15, 0.62) 0%,
+      rgba(2, 6, 15, 0) 19%,
+      rgba(2, 6, 15, 0) 72%,
+      rgba(2, 6, 15, 0.8) 100%
+    );
+}
+
+.is-fallback .screen-shade {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(2, 6, 15, 0.86) 0%,
+      rgba(2, 6, 15, 0.62) 28%,
+      rgba(2, 6, 15, 0.16) 50%,
+      rgba(2, 6, 15, 0) 66%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(2, 6, 15, 0.58) 0%,
+      rgba(2, 6, 15, 0) 20%,
+      rgba(2, 6, 15, 0) 70%,
+      rgba(2, 6, 15, 0.8) 100%
+    );
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

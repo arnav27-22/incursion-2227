@@ -1,0 +1,255 @@
+/* ==========================================================================
+   INCURSION 2227 — hud.css
+   Loading overlay, live telemetry dock, toast notices and noscript fallback.
+   ========================================================================== */
+
+.telemetry {
+  position: absolute;
+  bottom: clamp(3.4rem, 7.4vh, 5rem);
+  left: var(--page-pad);
+  z-index: 7;
+  max-width: calc(100vw - (2 * var(--page-pad)));
+  padding: 0.72rem 0.95rem 0.68rem;
+  border: 1px solid var(--line-soft);
+  border-left: 2px solid rgba(57, 230, 255, 0.62);
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--ivory);
+}
+
+.telemetry-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--cyan-soft);
+  font-family: var(--font-mono);
+  font-size: 0.57rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.telemetry-title::before {
+  content: "";
+  width: 0.32rem;
+  height: 0.32rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 0.55rem rgba(57, 230, 255, 0.65);
+}
+
+.telemetry-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.58rem 1.5rem;
+  margin: 0.52rem 0 0;
+  padding: 0;
+}
+
+.telemetry-grid div {
+  display: grid;
+  gap: 0.16rem;
+  min-width: 0;
+}
+
+.telemetry-grid dt {
+  margin: 0;
+  color: var(--ivory-faint);
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.telemetry-grid dd {
+  margin: 0;
+  color: var(--ivory);
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.015em;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+/* Loading overlay ---------------------------------------------------------- */
+
+.loader {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background:
+    radial-gradient(ellipse at 64% 47%, rgba(12, 45, 70, 0.8) 0%, rgba(4, 13, 26, 0.96) 46%, #02060f 100%);
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+
+.app[data-state="ready"] .loader {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loader-inner {
+  width: min(100%, 23rem);
+  text-align: center;
+}
+
+.loader-orbit {
+  position: relative;
+  width: 5.25rem;
+  height: 5.25rem;
+  margin: 0 auto 1.75rem;
+  border: 1px solid rgba(57, 230, 255, 0.2);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 0.55rem rgba(57, 230, 255, 0.028),
+    inset 0 0 2rem rgba(57, 230, 255, 0.06);
+}
+
+.loader-orbit::before {
+  content: "";
+  position: absolute;
+  inset: 1.35rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #4387a1 0%, #0c2e49 52%, #040f1e 100%);
+  box-shadow: inset -0.55rem -0.45rem 1rem rgba(0, 0, 0, 0.52);
+}
+
+.loader-orbit span {
+  position: absolute;
+  inset: -1px;
+  display: block;
+  animation: loader-spin 2.7s linear infinite;
+}
+
+.loader-orbit span::after {
+  content: "";
+  position: absolute;
+  top: -0.29rem;
+  left: 50%;
+  width: 0.56rem;
+  height: 0.56rem;
+  margin-left: -0.28rem;
+  border-radius: 50%;
+  background: var(--orange);
+  box-shadow: 0 0 0.9rem rgba(255, 122, 26, 0.82);
+}
+
+.loader-kicker {
+  margin: 0;
+  color: var(--cyan-soft);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.loader-title {
+  margin: 0.65rem 0 0;
+  color: var(--ivory);
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 4vw, 1.7rem);
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+
+.loader-status {
+  min-height: 1.5em;
+  margin: 0.75rem 0 0;
+  color: var(--ivory-muted);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+}
+
+.loader-track {
+  width: 13rem;
+  max-width: 70%;
+  height: 2px;
+  margin: 1.25rem auto 0;
+  overflow: hidden;
+  background: rgba(243, 234, 216, 0.12);
+}
+
+.loader-track span {
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(57, 230, 255, 0), var(--cyan), var(--cyan-soft), rgba(57, 230, 255, 0));
+  animation: loader-sweep 1.45s ease-in-out infinite;
+}
+
+/* Toast notices ------------------------------------------------------------ */
+
+.toast {
+  position: absolute;
+  top: clamp(4.2rem, 9vh, 5.6rem);
+  right: var(--page-pad);
+  z-index: 30;
+  max-width: min(24rem, calc(100vw - 2rem));
+  padding: 0.68rem 0.9rem;
+  border: 1px solid rgba(57, 230, 255, 0.3);
+  border-radius: 2px;
+  background: rgba(3, 9, 19, 0.9);
+  color: var(--ivory);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  box-shadow: 0 0.8rem 2rem rgba(0, 0, 0, 0.32);
+}
+
+/* No-script notice --------------------------------------------------------- */
+
+.noscript-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  text-align: center;
+  background: var(--navy-950);
+}
+
+.noscript-panel h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.8rem;
+  text-transform: uppercase;
+}
+
+.noscript-panel p {
+  max-width: 40ch;
+  margin: 0.8rem 0 0;
+  color: var(--ivory-dim);
+}
+
+@keyframes loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes loader-sweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}

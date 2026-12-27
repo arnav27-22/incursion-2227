@@ -1,0 +1,68 @@
+# Dependencies and build output
+node_modules/
+dist/
+.vite/
+.cache/
+.parcel-cache/
+*.tsbuildinfo
+
+# Environment, secrets and authentication
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.secrets/
+.npmrc
+.netrc
+.aws/
+.ssh/
+*.token
+
+# Logs and test output
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+coverage/
+playwright-report/
+test-results/
+reports/local-*
+reports/tmp-*
+
+# Temporary files and screenshots
+tmp/
+temp/
+*.tmp
+*.bak
+*.orig
+screenshots/
+*.snap.png
+
+# Operating system files
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+System Volume Information/
+
+# Editor and tool caches
+.idea/
+.vscode/
+*.code-workspace
+*.swp
+*.swo
+*~
+.eslintcache
+.stylelintcache
+
+# Local private development notes
+NOTES.local.md
+PRIVATE/

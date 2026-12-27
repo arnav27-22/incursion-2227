@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#030812" />
+    <meta
+      name="description"
+      content="INCURSION 2227 is a cinematic browser-based 3D science-fiction action game. Phase 0 development preview: orbital rendering foundation."
+    />
+    <meta name="color-scheme" content="dark" />
+    <title>INCURSION 2227 — Phase 0 Development Preview</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./css/main.css" />
+    <link rel="stylesheet" href="./css/menu.css" />
+    <link rel="stylesheet" href="./css/hud.css" />
+    <link rel="stylesheet" href="./css/responsive.css" />
+  </head>
+  <body>
+    <div id="app" class="app" data-state="booting" aria-busy="true">
+      <canvas
+        id="viewport"
+        class="viewport"
+        aria-label="WebGL2 orbital preview showing a stylised planet, ring system and orbiting moon."
+      ></canvas>
+      <canvas id="fallback-canvas" class="viewport" hidden aria-hidden="true"></canvas>
+      <div class="screen-shade" aria-hidden="true"></div>
+
+      <header class="masthead">
+        <a class="brand" href="./" aria-label="INCURSION 2227 development preview home">
+          <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+            <ellipse
+              cx="20"
+              cy="20"
+              rx="17"
+              ry="7"
+              transform="rotate(-26 20 20)"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              class="brand-orbit"
+            />
+            <circle cx="20" cy="20" r="6.4" fill="currentColor" class="brand-planet" />
+            <circle cx="32.2" cy="12" r="2.1" fill="#39e6ff" class="brand-beacon" />
+          </svg>
+          <span class="brand-name">Incursion <strong>2227</strong></span>
+        </a>
+        <span class="phase-tag">
+          <span class="phase-dot" aria-hidden="true"></span>
+          Phase 0 · Development Preview
+        </span>
+      </header>
+
+      <main class="stage">
+        <section class="hero" aria-labelledby="hero-title">
+          <p class="eyebrow" id="hero-eyebrow">Orbital systems check · Preview 01</p>
+          <h1 id="hero-title">
+            <span class="title-word">Incursion</span>
+            <span class="title-year">2227</span>
+          </h1>
+          <p class="hero-copy">
+            A cinematic third-person sci-fi action game spanning a besieged metropolis, orbital
+            combat and the future Earth of 2227.
+          </p>
+          <p class="preview-note" id="preview-note">
+            This Phase 0 build verifies the rendering foundation. Campaign gameplay is not
+            implemented, and this is not the competition entry.
+          </p>
+          <dl class="hero-facts" aria-label="Project facts">
+            <div>
+              <dt>Renderer</dt>
+              <dd>WebGL2 + Three.js</dd>
+            </div>
+            <div>
+              <dt>Platform</dt>
+              <dd>Desktop &amp; mobile web</dd>
+            </div>
+            <div>
+              <dt>Stage</dt>
+              <dd>Foundation preview</dd>
+            </div>
+          </dl>
+        </section>
+      </main>
+
+      <aside class="telemetry" aria-label="Live preview telemetry">
+        <p class="telemetry-title">Preview telemetry</p>
+        <dl class="telemetry-grid">
+          <div>
+            <dt>Renderer</dt>
+            <dd id="telemetry-mode">Initialising</dd>
+          </div>
+          <div>
+            <dt>Quality</dt>
+            <dd id="telemetry-quality">Detecting</dd>
+          </div>
+          <div>
+            <dt>Internal frame</dt>
+            <dd id="telemetry-resolution">—</dd>
+          </div>
+          <div>
+            <dt>Frame rate</dt>
+            <dd id="telemetry-fps">Measuring</dd>
+          </div>
+        </dl>
+      </aside>
+
+      <footer class="site-footer">
+        <span class="footer-note">INCURSION 2227 · Phase 0 foundation preview · Not the competition build</span>
+        <span class="footer-links">
+          <a href="https://github.com/arnav27-22/incursion-2227" rel="noopener noreferrer">Source</a>
+          <span aria-hidden="true">/</span>
+          <span class="footer-credit">Created by Arnav Pagare</span>
+        </span>
+      </footer>
+
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+      <div id="loader" class="loader" role="status" aria-live="polite">
+        <div class="loader-inner">
+          <div class="loader-orbit" aria-hidden="true"><span></span></div>
+          <p class="loader-kicker">Incursion 2227</p>
+          <p class="loader-title">Preparing orbital preview</p>
+          <p class="loader-status" id="loader-status">Starting browser diagnostics</p>
+          <div class="loader-track" aria-hidden="true"><span></span></div>
+        </div>
+      </div>
+
+      <section id="error-panel" class="error-panel" role="alert" hidden>
+        <p class="error-kicker">Preview interrupted</p>
+        <h2>The rendering preview could not start.</h2>
+        <p id="error-message">
+          An unexpected error occurred while initialising the preview. Reload to try again.
+        </p>
+        <button id="retry-button" class="button-primary" type="button">Reload preview</button>
+      </section>
+
+      <noscript>
+        <div class="noscript-panel">
+          <h2>JavaScript is required</h2>
+          <p>This development preview needs JavaScript enabled to initialise the renderer.</p>
+        </div>
+      </noscript>
+    </div>
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>

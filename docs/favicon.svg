@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Incursion 2227">
+  <rect width="64" height="64" rx="15" fill="#061221" />
+  <rect x="1.5" y="1.5" width="61" height="61" rx="13.5" fill="none" stroke="#f3ead8" stroke-opacity=".14" stroke-width="2" />
+  <ellipse cx="32" cy="32" rx="25" ry="10" transform="rotate(-26 32 32)" fill="none" stroke="#ff7a1a" stroke-width="3" />
+  <circle cx="32" cy="32" r="9.5" fill="#f3ead8" />
+  <path d="M24.5 27.2c3.6-2.5 10.8-3.1 15.4 1.2-4.2 2.7-11.2 3.1-15.4-1.2Z" fill="#cdbfa7" />
+  <circle cx="50.5" cy="19.5" r="3.4" fill="#39e6ff" />
+</svg>
