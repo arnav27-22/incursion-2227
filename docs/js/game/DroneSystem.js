@@ -422,7 +422,7 @@ export class DroneSystem {
     let beamIndex = 0;
     let maxTelegraph = 0;
 
-    for (const drone of [...this.drones]) {
+    for (const drone of this.drones) {
       if (!drone.alive) continue;
       drone.detourTimer = Math.max(0, drone.detourTimer - step);
 
@@ -439,6 +439,7 @@ export class DroneSystem {
       drone.hasLOS = hasLOS;
 
       const brain = drone.brain;
+      const previousState = brain.state;
       const action = brain.update(step, {
         distance,
         hasLineOfSight: hasLOS,
@@ -446,6 +447,7 @@ export class DroneSystem {
       });
 
       const state = brain.state;
+      if (state === 'telegraph' && previousState !== state) this._emit('enemyAlert', { drone });
       const spec = drone.spec;
       const moveSpeed = spec.speed;
       let vx = 0;
@@ -588,6 +590,9 @@ export class DroneSystem {
       const telegraph = brain.telegraphProgress;
       drone.model.update(step, elapsed, {
         name: state,
+        pitch: Math.atan2(-dy3, horizontalDistance),
+        critical: brain.hp <= spec.maxHp * 0.4,
+        distant: distance > 24,
         telegraph,
         tiltX: drone.tiltX,
         tiltZ: drone.tiltZ,
@@ -600,7 +605,7 @@ export class DroneSystem {
         if (beamIndex < this.telegraphBeams.length) {
           const beam = this.telegraphBeams[beamIndex++];
           beam.visible = true;
-          this._v1.set(drone.x, drone.y - 0.15, drone.z);
+          drone.model.getMuzzleWorldPosition(drone.fireSide, this._v1);
           this._v2.set(player.x, chestY, player.z);
           const len = this._v1.distanceTo(this._v2);
           beam.position.copy(this._v1).add(this._v2).multiplyScalar(0.5);

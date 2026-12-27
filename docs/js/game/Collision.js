@@ -101,47 +101,10 @@ export function segmentIntersectsAabb3D(ax, ay, az, bx, by, bz, box, pad = 0) {
  */
 export function cameraBoomFraction(origin, offset, colliders, pad = 0.24) {
   let minT = null;
-  const ox = origin.x;
-  const oy = origin.y;
-  const oz = origin.z;
   for (const box of colliders) {
-    const dx = offset.x;
-    const dy = offset.y;
-    const dz = offset.z;
-    const axes = [
-      [ox, dx, box.minX - pad, box.maxX + pad],
-      [oy, dy, (box.minY ?? 0) - pad, (box.maxY ?? 6) + pad],
-      [oz, dz, box.minZ - pad, box.maxZ + pad],
-    ];
-    let tMin = 0;
-    let tMax = 1;
-    let miss = false;
-    for (const [o, d, min, max] of axes) {
-      if (Math.abs(d) < 1e-9) {
-        if (o < min || o > max) {
-          miss = true;
-          break;
-        }
-        continue;
-      }
-      const inv = 1 / d;
-      let t1 = (min - o) * inv;
-      let t2 = (max - o) * inv;
-      if (t1 > t2) {
-        const tmp = t1;
-        t1 = t2;
-        t2 = tmp;
-      }
-      if (t1 > tMin) tMin = t1;
-      if (t2 < tMax) tMax = t2;
-      if (tMin > tMax) {
-        miss = true;
-        break;
-      }
-    }
-    if (miss) continue;
-    if (tMin <= 0) continue; // origin inside the padded box: ignore, player is hugging cover
-    if (minT === null || tMin < minT) minT = tMin;
+    const t = raycastAabb(origin.x, origin.y, origin.z, offset.x, offset.y, offset.z, 1, box, pad);
+    // Ignore padded volumes already touching the pivot.
+    if (t > 0 && (minT === null || t < minT)) minT = t;
   }
   return minT;
 }
@@ -162,21 +125,19 @@ export function raycastAabb(ox, oy, oz, dx, dy, dz, maxDist, box, pad = 0) {
   let tMin = 0;
   let tMax = maxDist;
 
-  const mins = [box.minX - pad, (box.minY ?? 0) - pad, box.minZ - pad];
-  const maxs = [box.maxX + pad, (box.maxY ?? 6) + pad, box.maxZ + pad];
-  const origins = [ox, oy, oz];
-  const dirs = [dx, dy, dz];
-
+  // Scalar slab bounds avoid four temporary arrays for every blocker on every ray.
   for (let i = 0; i < 3; i += 1) {
-    const d = dirs[i];
-    const o = origins[i];
+    const d = i === 0 ? dx : i === 1 ? dy : dz;
+    const o = i === 0 ? ox : i === 1 ? oy : oz;
+    const lower = (i === 0 ? box.minX : i === 1 ? box.minY ?? 0 : box.minZ) - pad;
+    const upper = (i === 0 ? box.maxX : i === 1 ? box.maxY ?? 6 : box.maxZ) + pad;
     if (Math.abs(d) < 1e-9) {
-      if (o < mins[i] || o > maxs[i]) return null;
+      if (o < lower || o > upper) return null;
       continue;
     }
     const inv = 1 / d;
-    let t1 = (mins[i] - o) * inv;
-    let t2 = (maxs[i] - o) * inv;
+    let t1 = (lower - o) * inv;
+    let t2 = (upper - o) * inv;
     if (t1 > t2) {
       const tmp = t1;
       t1 = t2;

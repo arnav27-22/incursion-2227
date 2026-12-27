@@ -38,7 +38,7 @@ const PARTICLE_FRAGMENT = /* glsl */ `
     vec2 p = gl_PointCoord - vec2(0.5);
     float d = length(p);
     if (d > 0.5) discard;
-    float glow = smoothstep(0.5, 0.02, d);
+    float glow = 1.0 - smoothstep(0.02, 0.5, d);
     gl_FragColor = vec4(vColor * (0.55 + glow), vAlpha * glow);
   }
 `;
@@ -163,6 +163,31 @@ export class Effects {
       });
     }
 
+    // Tumbling hull plates share one instanced draw. The particle setting
+    // also limits solid fragments and the number of soot marks.
+    const limit = Math.max(6, Math.min(24, Math.ceil(maxParticles / 16)));
+    this._chip = new THREE.Object3D();
+    this._shards = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1),
+      new THREE.MeshStandardMaterial({ color: 0x434959, roughness: 0.45, metalness: 0.58 }), limit);
+    this._shards.frustumCulled = false;
+    this._shards.count = 0;
+    this.root.add(this._shards);
+    this._debris = Array.from({ length: limit }, () => ({
+      life: 0, position: new THREE.Vector3(), velocity: new THREE.Vector3(),
+    }));
+    this._chipCursor = 0;
+    this._marks = [];
+    this._markCursor = 0;
+    this._markGeometry = new THREE.PlaneGeometry(0.38, 0.38);
+    for (let i = 0; i < Math.ceil(limit / 2); i++) {
+      const mark = new THREE.Mesh(this._markGeometry, new THREE.MeshBasicMaterial({
+        color: 0x211711, map: orangeTex, transparent: true,
+        depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+      }));
+      mark.visible = false;
+      this.root.add(mark);
+      this._marks.push(mark);
+    }
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
   }
@@ -230,7 +255,35 @@ export class Effects {
     }
   }
 
-  impactSparks(x, y, z, { enemy = false, count = 9, dirX = 0, dirY = 0, dirZ = 0 } = {}) {
+  _scorch(x, y, z, box) {
+    // Derive the struck face from the collision point. Reject padded hits
+    // and narrow props where a full decal would visibly float.
+    const dx = Math.min(Math.abs(x - box.minX), Math.abs(x - box.maxX));
+    const dy = Math.min(Math.abs(y - box.minY), Math.abs(y - box.maxY));
+    const dz = Math.min(Math.abs(z - box.minZ), Math.abs(z - box.maxZ));
+    const depth = Math.min(dx, dy, dz);
+    if (depth > 0.015 || dx + dy + dz - depth < 0.38 || /lamp|tree|vehicle|car|bollard|gate|pole/.test(box.label)) return;
+    const mark = this._marks[this._markCursor++ % this._marks.length];
+    mark.position.set(x, y, z);
+    if (depth === dx) mark.rotation.set(0, x < (box.minX + box.maxX) / 2 ? -Math.PI / 2 : Math.PI / 2, 0);
+    else if (depth === dy) mark.rotation.set(y < (box.minY + box.maxY) / 2 ? Math.PI / 2 : -Math.PI / 2, 0, 0);
+    else mark.rotation.set(0, z < (box.minZ + box.maxZ) / 2 ? Math.PI : 0, 0);
+    mark.translateZ(0.008);
+    mark.visible = true;
+    mark.userData.life = 2.4;
+    mark.material.opacity = 0.78;
+  }
+
+  impactSparks(x, y, z, { surface = null, enemy = false, count = 9, dirX = 0, dirY = 0, dirZ = 0 } = {}) {
+    if (surface) {
+      this._scorch(x, y, z, surface);
+      const metal = /vehicle|car|gate|lamp|cabinet|bollard|pole/.test(surface.label);
+      this.spawnBurst(x, y, z, {
+        count: 5, colors: metal ? [PALETTE.orange, PALETTE.ivory] : [[0.21, 0.19, 0.16]],
+        size: metal ? 0.11 : 0.84, speedMax: metal ? 9 : 1.2, speedMin: 0.3,
+        drag: 2.8, gravity: metal ? 8 : 0.2, life: metal ? 0.25 : 0.44,
+      });
+    }
     this.spawnBurst(x, y, z, {
       count,
       colors: enemy ? [PALETTE.orange, PALETTE.crimson, PALETTE.ivory] : [PALETTE.cyan, PALETTE.cyanSoft, PALETTE.ivory],
@@ -334,6 +387,12 @@ export class Effects {
 
   explosion(x, y, z, { reinforced = false } = {}) {
     const big = reinforced ? 1.55 : 1;
+    for (let i = 0; i < Math.min(this._debris.length, reinforced ? 14 : 8); i++) {
+      const piece = this._debris[this._chipCursor++ % this._debris.length];
+      piece.life = 1.45 + Math.random() * 0.5;
+      piece.position.set(x, y, z);
+      piece.velocity.set(Math.random() * 7 - 3.5, Math.random() * 5 - 1, Math.random() * 7 - 3.5);
+    }
     this.spawnBurst(x, y, z, {
       count: Math.round(34 * big),
       colors: [PALETTE.orange, PALETTE.crimson, PALETTE.ivory, PALETTE.orange],
@@ -377,6 +436,9 @@ export class Effects {
 
   /** Clears every pooled effect without reallocating buffers (used on retry). */
   reset() {
+    this._shards.count = 0;
+    for (const piece of this._debris) piece.life = 0;
+    for (const mark of this._marks) mark.visible = false;
     for (let i = 0; i < this.maxParticles; i += 1) {
       const p = this.particles[i];
       p.active = false;
@@ -409,6 +471,33 @@ export class Effects {
     const step = Math.min(Math.max(Number.isFinite(dt) ? dt : 0, 0), 0.1);
     if (step <= 0) return;
 
+    for (const mark of this._marks) {
+      if (!mark.visible) continue;
+      mark.userData.life -= step;
+      mark.visible = mark.userData.life > 0;
+      mark.material.opacity = Math.max(0, Math.min(0.78, mark.userData.life));
+    }
+    this._shards.count = 0;
+    for (const piece of this._debris) {
+      if (piece.life <= 0) continue;
+      piece.life -= step;
+      const { position, velocity, life } = piece;
+      velocity.y -= 12 * step;
+      position.addScaledVector(velocity, step);
+      if (position.y < 0.1) {
+        position.y = 0.1;
+        velocity.y *= -0.32;
+        velocity.x *= 0.68;
+        velocity.z *= 0.68;
+      }
+      this._chip.position.copy(position);
+      this._chip.rotation.set(life * velocity.x * 3, life * 8, velocity.z);
+      this._chip.scale.set(0.14, 0.04, 0.08).multiplyScalar(Math.max(0, Math.min(1, life * 3)));
+      this._chip.updateMatrix();
+      this._shards.setMatrixAt(this._shards.count++, this._chip.matrix);
+    }
+    if (this._shards.count) this._shards.instanceMatrix.needsUpdate = true;
+    this._shards.visible = this._shards.count > 0;
     // Particles
     for (let i = 0; i < this.maxParticles; i += 1) {
       const p = this.particles[i];
@@ -490,6 +579,11 @@ export class Effects {
 
   dispose() {
     this.scene.remove(this.root);
+    this._markGeometry.dispose();
+    for (const mark of this._marks) mark.material.dispose();
+    this._shards.geometry.dispose();
+    this._shards.material.dispose();
+    this._shards.dispose();
     this._geometry.dispose();
     this._material.dispose();
     this._tracerGeometry.dispose();

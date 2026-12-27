@@ -8,6 +8,8 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { createTaperedArmorGeometry } from './AegisModel.js';
 
+import { mergeTransformed } from '../utilities/geometry.js';
+
 function geo(params) {
   return createTaperedArmorGeometry(params);
 }
@@ -20,6 +22,7 @@ export function createDroneAssets() {
   };
 
   const sharedMaterials = {
+    alloy: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.35 }),
     armor: new THREE.MeshStandardMaterial({ color: 0x1d222b, roughness: 0.4, metalness: 0.82 }),
     armorMid: new THREE.MeshStandardMaterial({ color: 0x343d49, roughness: 0.45, metalness: 0.72 }),
     gunmetal: new THREE.MeshStandardMaterial({ color: 0x56616e, roughness: 0.32, metalness: 0.86 }),
@@ -57,7 +60,7 @@ export function createDroneAssets() {
     extraHorn: track(geo({ topWidth: 0.08, bottomWidth: 0.2, topDepth: 0.42, bottomDepth: 0.52, height: 0.2, chamfer: 0.035 })),
   };
 
-  return { geometries, sharedMaterials, geometry };
+  return { geometries, sharedMaterials, geometry, batches: new Map() };
 }
 
 let droneIdCounter = 0;
@@ -112,6 +115,29 @@ export class DroneModel {
     return mesh;
   }
 
+  // Each independent pivot keeps a single static alloy mesh. Muzzles and
+  // animated lights retain their own transforms, shared batches live for a mission.
+  _batch(group, part) {
+    const { batches, sharedMaterials, geometries } = this.assets;
+    const key = this.type + '/' + part;
+    const pieces = group.children.filter(m => m.isMesh && m.material !== this.coreMaterial && m.material !== this.glowMaterial);
+    if (!batches.has(key)) {
+      for (const piece of pieces) piece.updateMatrix();
+      const geometry = mergeTransformed(pieces);
+      const colors = new Float32Array(geometry.attributes.position.count * 3);
+      let offset = 0;
+      for (const piece of pieces) {
+        const count = piece.geometry.index?.count ?? piece.geometry.attributes.position.count;
+        for (let i = 0; i < count; i++, offset += 3) piece.material.color.toArray(colors, offset);
+      }
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geometries.push(geometry);
+      batches.set(key, geometry);
+    }
+    group.remove(...pieces);
+    this._add(group, batches.get(key), sharedMaterials.alloy);
+  }
+
   _build() {
     const G = this.assets.geometry;
     const M = this.assets.sharedMaterials;
@@ -150,6 +176,12 @@ export class DroneModel {
     this._add(V, G.lensHousing, M.armorMid, 0, 0.24, 0.34, Math.PI / 2 - 0.2, 0, 0);
     this._add(V, G.lens, this.lensMaterial, 0, 0.275, 0.4);
 
+    // One linked gun cradle tracks the target vertically under the fuselage.
+    this.cradle = new THREE.Group();
+    this.cradle.position.set(0, -0.13, 0.08);
+    V.add(this.cradle);
+    const bridge = this._add(this.cradle, G.pylon, M.gunmetal, 0, 0, 0, 0, Math.PI / 2);
+    bridge.scale.z = 1.46;
     // Mechanical wings on pivots.
     this.wings = [];
     for (const side of [-1, 1]) {
@@ -160,20 +192,33 @@ export class DroneModel {
       this._add(pivot, G.wingArmor, M.armor, side * 0.36, 0.09, 0.0, 0, 0, side * -0.06);
       this._add(pivot, G.wingTip, M.armor, side * 0.87, 0.02, -0.08, 0, side * -0.22, side * 0.12);
       this._add(pivot, G.wingArmor, M.orange, side * 0.22, 0.135, 0.02).scale.set(0.42, 0.4, 0.42);
-      this._add(pivot, G.pylon, M.gunmetal, side * 0.34, -0.14, 0.16);
+      // Canted paired rudders, turbine cowls and staggered vent fins.
+      this._add(pivot, G.fin, M.gunmetal, side * 0.87, 0.12, -0.16, -0.5, 0, side * -0.55);
+      this._add(pivot, G.thruster, M.gunmetal, side * 0.18, -0.04, -0.3, Math.PI / 2).scale.set(1.5, 1.8, 1.5);
+      for (let j = 0; j < 4; j++) {
+        this._add(pivot, G.pylon, M.black, side * (0.29 + j * 0.06), 0.116, -0.04, 0, side * 0.32).scale.set(0.19, 0.16, 0.27);
+      }
+      if (reinforced) {
+        this._add(pivot, G.extraHorn, M.gunmetal, side * 0.68, 0.12, 0.05, 0.2, 0, -side * 0.35).scale.set(1.4, 1.8, 1.25);
+        this._add(pivot, G.fin, M.orange, side * 0.79, -0.15, -0.06, 0.15, 0, side * 0.6);
+      }
       // Weapon emitter pod under each wing.
-      this._add(pivot, G.emitter, M.black, side * 0.4, -0.2, 0.34, Math.PI / 2, 0, 0);
-      this._add(pivot, G.emitterRing, this.glowMaterial, side * 0.4, -0.2, 0.55, 0, 0, 0);
+      const mount = side * 0.55;
+      this._add(this.cradle, G.emitter, M.black, mount, 0, 0.27, Math.PI / 2);
+      this._add(this.cradle, G.lensHousing, M.armorMid, mount, 0, 0.08, Math.PI / 2);
+      this._add(this.cradle, G.emitterRing, M.gunmetal, mount, 0, 0.21);
+      this._add(this.cradle, G.emitterRing, this.glowMaterial, mount, 0, 0.47);
       const muzzle = new THREE.Object3D();
-      muzzle.position.set(side * 0.4, -0.2, 0.62);
-      pivot.add(muzzle);
+      muzzle.position.set(mount, 0, 0.51);
+      this.cradle.add(muzzle);
       this.wings.push({ side, pivot, muzzle });
-      // Wingtip marker light.
-      this._add(pivot, G.lens, this.glowMaterial, side * 0.96, 0.03, -0.16).scale.setScalar(0.45);
-      // Thruster nacelle at the wing root.
-      this._add(pivot, G.thruster, M.black, side * 0.18, -0.04, -0.5, Math.PI / 2, 0, 0);
-      this._add(pivot, G.thrusterGlow, this.glowMaterial, side * 0.18, -0.04, -0.65).scale.set(0.72, 0.72, 0.72);
+      this._add(pivot, G.lens, M.orange, side * 0.96, 0.03, -0.16).scale.setScalar(0.45);
+      this._add(pivot, G.thruster, M.black, side * 0.18, -0.04, -0.5, Math.PI / 2);
+      this._add(pivot, G.thrusterGlow, this.glowMaterial, side * 0.18, -0.04, -0.65).scale.set(0.72, 0.72, 1.54);
+      this._batch(pivot, 'wing' + side);
     }
+    this._batch(V, 'hull');
+    this._batch(this.cradle, 'cradle');
   }
 
   /** World-space muzzle position for one emitter (sideIndex 0 or 1). */
@@ -216,12 +261,17 @@ export class DroneModel {
       wing.pivot.rotation.x = aiming ? 0.1 : 0.02;
     }
 
+    const barrelAngle = aiming ? (state.pitch || 0) - this._tiltX : 0.12;
+    this.cradle.rotation.x += (barrelAngle - this.cradle.rotation.x) * (1 - Math.exp(-step * 12));
+    this.cradle.position.z = name === 'attack' ? -0.015 : 0.08;
+    if (state.critical) this.wings[0].pivot.rotation.z += 0.38;
+    this.sensorRing.visible = !state.distant;
     // Rotating sensor ring and pulsing lights.
     this.sensorRing.rotation.y += step * (aiming ? 7.5 : 2.2);
     this.sensorRing.rotation.x = Math.sin(this._time * 1.4 + this.phase) * 0.08;
     const pulse = 0.86 + Math.sin(this._time * 5.2 + this.phase) * 0.14;
     let intensity = 2.2 * pulse;
-    let colorHex = 0xff1830;
+    let colorHex = state.critical ? 0xff4800 : 0xff1830;
     let glowHex = 0xff4f12;
     if (name === 'damaged') {
       const flicker = Math.sin(this._time * 44 + this.phase) > 0 ? 0.25 : 1;

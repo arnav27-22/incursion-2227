@@ -9,9 +9,11 @@ function clamp01(value) {
 }
 
 export class AudioEngine {
-  constructor({ masterVolume = 0.8, sfxVolume = 0.9 } = {}) {
+  constructor({ masterVolume = 0.8, sfxVolume = 0.9, ambienceVolume = 0.7, interfaceVolume = 0.85 } = {}) {
     this.masterVolume = clamp01(masterVolume);
     this.sfxVolume = clamp01(sfxVolume);
+    this.ambienceVolume = clamp01(ambienceVolume);
+    this.interfaceVolume = clamp01(interfaceVolume);
     this.ctx = null;
     this.master = null;
     this.sfxBus = null;
@@ -19,7 +21,10 @@ export class AudioEngine {
     this.droneNodes = null;
     this.ready = false;
     this.paused = false;
-    this.muted = false;
+    this.stride = 0;
+    this.ambientTimer = 4;
+    this.listener = null;
+    this.grounded = true;
   }
 
   get supported() {
@@ -39,7 +44,18 @@ export class AudioEngine {
         this.ctx = new Ctor();
         this.master = this.ctx.createGain();
         this.master.gain.value = this.paused ? 0 : this.masterVolume;
-        this.master.connect(this.ctx.destination);
+        const limiter = this.ctx.createDynamicsCompressor();
+        limiter.threshold.value = -10;
+        limiter.ratio.value = 8;
+        limiter.attack.value = 0.002;
+        this.master.connect(limiter);
+        limiter.connect(this.ctx.destination);
+        this.interfaceBus = this.ctx.createGain();
+        this.interfaceBus.gain.value = this.interfaceVolume;
+        this.interfaceBus.connect(this.master);
+        this.ambienceBus = this.ctx.createGain();
+        this.ambienceBus.gain.value = this.ambienceVolume;
+        this.ambienceBus.connect(this.master);
         this.sfxBus = this.ctx.createGain();
         this.sfxBus.gain.value = this.sfxVolume;
         this.sfxBus.connect(this.master);
@@ -92,16 +108,31 @@ export class AudioEngine {
     gain.connect(this.sfxBus);
     oscA.start();
     oscB.start();
+    // A single filtered noise source supplies the wind between towers.
+    this.wind = ctx.createBufferSource();
+    this.wind.buffer = this.noiseBuffer;
+    this.wind.loop = true;
+    const air = ctx.createBiquadFilter();
+    air.type = 'lowpass';
+    air.frequency.value = 570;
+    this.windGain = ctx.createGain();
+    this.windGain.gain.value = 0;
+    this.wind.connect(air).connect(this.windGain).connect(this.ambienceBus);
+    this.wind.start();
     this.droneNodes = { oscA, oscB, filter, gain };
   }
 
-  setVolumes({ masterVolume = this.masterVolume, sfxVolume = this.sfxVolume } = {}) {
+  setVolumes({ masterVolume = this.masterVolume, sfxVolume = this.sfxVolume, ambienceVolume = this.ambienceVolume, interfaceVolume = this.interfaceVolume } = {}) {
     this.masterVolume = clamp01(masterVolume);
     this.sfxVolume = clamp01(sfxVolume);
+    this.ambienceVolume = clamp01(ambienceVolume);
+    this.interfaceVolume = clamp01(interfaceVolume);
     if (!this.ready || !this.ctx) return;
     const now = this.ctx.currentTime;
     try {
       this.master.gain.setTargetAtTime(this.paused ? 0 : this.masterVolume, now, 0.03);
+      this.interfaceBus.gain.setTargetAtTime(this.interfaceVolume, now, 0.03);
+      this.ambienceBus.gain.setTargetAtTime(this.ambienceVolume, now, 0.03);
       this.sfxBus.gain.setTargetAtTime(this.sfxVolume, now, 0.03);
     } catch {
       // Param automation can fail if the context is closing; harmless.
@@ -125,8 +156,9 @@ export class AudioEngine {
     if (!this.ready || !this.ctx || !this.droneNodes) return;
     const now = this.ctx.currentTime;
     const prox = clamp01(proximity);
-    const target = this.paused || !active ? 0 : (0.045 + prox * 0.12) * this.sfxVolume;
+    const target = this.paused || !active ? 0 : (0.02 + prox * 0.055);
     try {
+      if (!active) this.windGain.gain.setTargetAtTime(0, now, 0.12);
       this.droneNodes.gain.gain.setTargetAtTime(target, now, 0.14);
       this.droneNodes.oscA.frequency.setTargetAtTime(44 + prox * 16, now, 0.2);
       this.droneNodes.oscB.frequency.setTargetAtTime(89 + prox * 28, now, 0.2);
@@ -207,26 +239,77 @@ export class AudioEngine {
     }
   }
 
+  // Distance attenuation and view-relative stereo position at emission time.
+  _spatial(source) {
+    if (!this.ready || !this.listener || !source) return this.sfxBus;
+    const dx = source.x - this.listener.x;
+    const dz = source.z - this.listener.z;
+    const distance = Math.hypot(dx, dz) || 0.001;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 1 / (1 + distance * 0.048);
+    if (!this.ctx.createStereoPanner) {
+      gain.connect(this.sfxBus);
+      return gain;
+    }
+    const pan = this.ctx.createStereoPanner();
+    pan.pan.value = Math.min(1, Math.max(-1, (dx * this.rightX + dz * this.rightZ) / distance));
+    gain.connect(pan).connect(this.sfxBus);
+    return gain;
+  }
+
+  updateWorld(dt, player, camera) {
+    if (!this.ready || this.paused) return;
+    this.listener = player;
+    this.rightX = camera.matrixWorld.elements[0];
+    this.rightZ = camera.matrixWorld.elements[2];
+    const speed = Math.hypot(player.vx, player.vz);
+    const time = this.ctx.currentTime;
+    this.windGain.gain.setTargetAtTime(0.052 + Math.min(speed, 8) * 0.005 + 0.015 * Math.sin(time), time, 0.3);
+    this.ambientTimer -= dt;
+    if (this.ambientTimer <= 0) {
+      this.ambientTimer = 7 + Math.random() * 7;
+      const target = this.ambienceBus;
+      this._noise({ target, duration: 2.5, volume: 0.17, filterType: 'lowpass', freq: 360, endFreq: 85 });
+      this._tone({ target, duration: 2.8, attack: 0.75, freq: 399, endFreq: 650, volume: 0.015, delay: 0.5 });
+      this._tone({ target, type: 'triangle', duration: 1.2, freq: 119, volume: 0.026 });
+    }
+    const landing = !this.grounded && player.grounded;
+    this.grounded = player.grounded;
+    if (!player.grounded || player.dodgeTimer > 0) return;
+    this.stride += speed * dt;
+    if (!landing && this.stride < (speed > 5 ? 1.92 : 1.55)) return;
+    this.stride = 0;
+    const paved = Math.abs(player.x) < 28 && player.z > -33 && player.z < 16;
+    const pitch = (paved ? 158 : 122) * (0.94 + Math.random() * 0.12);
+    this._tone({ freq: pitch, endFreq: 58, volume: landing ? 0.19 : 0.088, duration: 0.15 });
+    this._noise({ freq: paved ? 1420 : 750, endFreq: 300, volume: 0.125, duration: 0.14 });
+    this._tone({ freq: pitch * 8, endFreq: pitch * 4, type: 'triangle', duration: 0.07, volume: 0.033, delay: 0.028 });
+    this._noise({ freq: 730, endFreq: 1700, volume: 0.036, duration: 0.17, delay: 0.074 });
+  }
+
   // ---- Public sound effects ------------------------------------------------
 
   playUi() {
-    this._tone({ freq: 620, endFreq: 440, type: 'triangle', duration: 0.06, volume: 0.085 });
+    this._tone({ target: this.interfaceBus, freq: 620, endFreq: 440, type: 'triangle', duration: 0.06, volume: 0.085 });
   }
 
   playMenu() {
-    this._tone({ freq: 196, endFreq: 262, type: 'sine', duration: 0.16, volume: 0.07, delay: 0.02 });
-    this._tone({ freq: 294, endFreq: 392, type: 'triangle', duration: 0.22, volume: 0.055, delay: 0.08 });
+    this._tone({ target: this.interfaceBus, freq: 196, endFreq: 262, type: 'sine', duration: 0.16, volume: 0.07, delay: 0.02 });
+    this._tone({ target: this.interfaceBus, freq: 294, endFreq: 392, type: 'triangle', duration: 0.22, volume: 0.055, delay: 0.08 });
   }
 
   playRifle() {
-    this._tone({ freq: 1080, endFreq: 190, type: 'sawtooth', duration: 0.11, volume: 0.17 });
+    this._tone({ freq: 970 + Math.random() * 130, endFreq: 190, type: 'triangle', duration: 0.13, volume: 0.15 });
+    this._tone({ freq: 190, endFreq: 67, duration: 0.15, volume: 0.15 });
+    this._noise({ freq: 1840, endFreq: 520, volume: 0.07, duration: 0.26, delay: 0.035 });
     this._tone({ freq: 2200, endFreq: 520, type: 'square', duration: 0.055, volume: 0.055 });
     this._noise({ duration: 0.055, volume: 0.1, filterType: 'highpass', freq: 2200, endFreq: 1100 });
   }
 
-  playEnemyRifle() {
-    this._tone({ freq: 360, endFreq: 95, type: 'sawtooth', duration: 0.2, volume: 0.13 });
-    this._noise({ duration: 0.1, volume: 0.08, filterType: 'bandpass', freq: 900, endFreq: 380, q: 1.1 });
+  playEnemyRifle(source) {
+    const target = this._spatial(source);
+    this._tone({ target, freq: 360, endFreq: 95, type: 'sawtooth', duration: 0.2, volume: 0.13 });
+    this._noise({ target, duration: 0.1, volume: 0.08, filterType: 'bandpass', freq: 900, endFreq: 380, q: 1.1 });
   }
 
   playImpact() {
@@ -272,11 +355,12 @@ export class AudioEngine {
     this._noise({ duration: 0.11, volume: 0.14, filterType: 'bandpass', freq: 520, endFreq: 180, q: 0.9 });
   }
 
-  playExplosion(reinforced = false) {
+  playExplosion(reinforced = false, source) {
+    const target = this._spatial(source);
     const big = reinforced ? 1.35 : 1;
-    this._noise({ duration: 0.62 * big, volume: 0.3, filterType: 'lowpass', freq: 1500, endFreq: 90, q: 0.7 });
-    this._noise({ duration: 0.24, volume: 0.14, filterType: 'bandpass', freq: 2400, endFreq: 500, q: 0.7 });
-    this._tone({ freq: 96, endFreq: 30, type: 'sine', duration: 0.5 * big, volume: 0.3 });
+    this._noise({ target, duration: 0.62 * big, volume: 0.3, filterType: 'lowpass', freq: 1500, endFreq: 90, q: 0.7 });
+    this._noise({ target, duration: 0.24, volume: 0.14, filterType: 'bandpass', freq: 2400, endFreq: 500, q: 0.7 });
+    this._tone({ target, freq: 96, endFreq: 30, type: 'sine', duration: 0.5 * big, volume: 0.3 });
   }
 
   playLowHealth() {
@@ -284,9 +368,10 @@ export class AudioEngine {
     this._tone({ freq: 510, type: 'square', duration: 0.1, volume: 0.045, delay: 0.13 });
   }
 
-  playDroneAlert() {
-    this._tone({ freq: 920, endFreq: 1080, type: 'square', duration: 0.07, volume: 0.05 });
-    this._tone({ freq: 1080, endFreq: 880, type: 'square', duration: 0.07, volume: 0.045, delay: 0.11 });
+  playDroneAlert(source) {
+    const target = this._spatial(source);
+    this._tone({ target, freq: 920, endFreq: 1080, type: 'square', duration: 0.07, volume: 0.05 });
+    this._tone({ target, freq: 1080, endFreq: 880, type: 'square', duration: 0.07, volume: 0.045, delay: 0.11 });
   }
 
   playWaveStart() {
@@ -314,10 +399,17 @@ export class AudioEngine {
 
   destroy() {
     try {
-      if (this.ctx) this.ctx.close();
+      if (this.ctx) {
+        this.wind?.stop();
+        this.droneNodes?.oscA.stop();
+        this.droneNodes?.oscB.stop();
+        this.ctx.close().catch(() => {});
+      }
     } catch {
       // Ignore.
     }
+    this.wind = this.windGain = this.noiseBuffer = this.listener = null;
+    this.ambienceBus = this.interfaceBus = this.master = this.sfxBus = null;
     this.ctx = null;
     this.ready = false;
     this.droneNodes = null;

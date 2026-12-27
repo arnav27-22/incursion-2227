@@ -8,7 +8,9 @@
  * It is not affiliated with, endorsed by or connected to OpenAI.
  */
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { createRandom, lerp } from '../utilities/noise.js';
+import { mergeTransformed } from '../utilities/geometry.js';
+import { createRandom } from '../utilities/noise.js';
+import { createEnvironmentMap, applyEnvironment, SUNSET_SUN_DIRECTION } from '../utilities/environment.js';
 
 export const CITY_HALF_EXTENT = 60;
 
@@ -79,8 +81,8 @@ const DISTANT_BUILDINGS = [
   { x: -92, z: -32, w: 22, d: 22, h: 78, style: 'glassBlue' },
   { x: -88, z: 8, w: 18, d: 20, h: 102, style: 'steel' },
   { x: -96, z: 54, w: 24, d: 22, h: 64, style: 'glassWarm' },
-  { x: -46, z: 92, w: 20, d: 20, h: 86, style: 'glassBlue' },
-  { x: -8, z: 94, w: 24, d: 20, h: 118, style: 'steel' },
+  { x: -63, z: 92, w: 18, d: 20, h: 44, style: 'glassBlue' },
+  { x: -10, z: 94, w: 20, d: 20, h: 16, style: 'steel' },
   { x: 34, z: 96, w: 20, d: 20, h: 72, style: 'glassWarm' },
   { x: 84, z: 72, w: 24, d: 22, h: 96, style: 'glassBlue' },
   { x: 94, z: 22, w: 20, d: 24, h: 70, style: 'concrete' },
@@ -202,7 +204,7 @@ function makeGroundTexture(kind, anisotropy) {
   const { canvas, context } = createCanvas(size, size);
   const random = createRandom(kind.length * 1777 + 42);
   if (kind === 'plaza') {
-    context.fillStyle = '#424952';
+    context.fillStyle = '#626874';
     context.fillRect(0, 0, size, size);
     for (let i = 0; i < 180; i += 1) {
       const v = 54 + Math.floor(random() * 28);
@@ -210,7 +212,7 @@ function makeGroundTexture(kind, anisotropy) {
       context.fillRect(random() * size, random() * size, 3 + random() * 18, 2 + random() * 10);
     }
     context.strokeStyle = 'rgba(12,18,26,0.55)';
-    context.lineWidth = 3;
+    context.lineWidth = 1.3;
     for (let i = 0; i <= 4; i += 1) {
       const p = (i / 4) * size;
       context.beginPath();
@@ -245,7 +247,15 @@ function makeGroundTexture(kind, anisotropy) {
     }
     context.strokeStyle = 'rgba(4,8,12,0.4)';
     context.lineWidth = 2;
-    context.strokeRect(1, 1, size - 2, size - 2);
+    for (let i=0;i<4;i++) {
+      let x = random()*size;
+      let y = random()*size;
+      context.beginPath();
+      context.moveTo(x,y);
+      for (let j=0;j<18;j++) context.lineTo(x+=random()*6,y+=random()*8-4);
+      context.lineWidth = .7;
+      context.stroke();
+    }
   } else {
     // Sidewalk / raised border slabs.
     context.fillStyle = '#596168';
@@ -339,30 +349,170 @@ function createBuildingGeometry(width, height, depth, tileWidth = 6, tileHeight 
   return geometry;
 }
 
-const SKY_VERTEX = /* glsl */ `
-  varying vec3 vDirection;
-  void main() {
-    vDirection = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+// A shared, tiling noise field keeps the sky inexpensive on integrated GPUs.
+const FIELD = /* glsl */ `
+  uniform sampler2D field;
+  uniform float uTime;
+  uniform vec3 uSunDirection;
+  float fbm(vec2 p) {
+    float sum = 0.0;
+    float weight = .52;
+    for (int i=0; i<5; ++i) {
+      sum += weight * texture2D(field, p / 128.).r;
+      p = mat2(1.62,1.24,-1.24,1.62) * p + 7.8;
+      weight *= .5;
+    }
+    return sum;
   }
 `;
 
-const SKY_FRAGMENT = /* glsl */ `
-  varying vec3 vDirection;
-  uniform vec3 uZenith;
-  uniform vec3 uHorizon;
-  uniform vec3 uSunColor;
-  uniform vec3 uSunDirection;
+const SKY_VERTEX = /* glsl */ `
+  varying vec3 ray;
   void main() {
-    vec3 dir = normalize(vDirection);
-    float height = clamp(dir.y, 0.0, 1.0);
-    vec3 color = mix(uHorizon, uZenith, smoothstep(0.0, 0.62, height));
-    float sun = pow(max(dot(dir, normalize(uSunDirection)), 0.0), 22.0);
-    float haze = pow(max(dot(dir, normalize(uSunDirection)), 0.0), 4.0) * 0.22;
-    color += uSunColor * (sun * 0.9 + haze);
-    gl_FragColor = vec4(color, 1.0);
+    ray = position;
+    gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww;
   }
 `;
+
+const SKY_FRAGMENT = FIELD + /* glsl */ `
+  varying vec3 ray;
+  void main() {
+    vec3 dir = normalize(ray);
+    float h = max(0., dir.y);
+    float sun = max(0., dot(dir,uSunDirection));
+    vec3 color = mix(vec3(.92,.61,.43),vec3(.27,.46,.64),smoothstep(.01,.43,h));
+    color = mix(color,vec3(.038,.093,.21),smoothstep(.31,.87,h));
+    vec2 p = dir.xz * 3.2 / (.09+h);
+    float clouds = fbm(p + uTime*.018);
+    float amount = smoothstep(.44,.74,clouds)*smoothstep(.03,.22,h);
+    color = mix(color, mix(vec3(.89,.79,.78),vec3(.32,.33,.43),amount),amount*.75);
+    color += vec3(1.,.53,.22)*(.43*pow(sun,8.)+.53*pow(sun,96.)+1.2*pow(sun,2000.));
+    gl_FragColor = vec4(color,1.);
+  }
+`;
+
+const PLANET_VERTEX = /* glsl */ `
+  varying vec3 vNormalW;
+  varying vec3 vRay;
+  void main() {
+    vNormalW = mat3(modelMatrix)*normal;
+    vRay = (modelMatrix*vec4(position,1.)).xyz;
+    gl_Position = (projectionMatrix*vec4(mat3(viewMatrix)*vRay,1.)).xyww;
+  }
+`;
+
+// Shading is in world space, so the terminator stays put when turning the camera.
+// The silhouette blends into the air mass above the horizon.
+const PLANET_FRAGMENT = FIELD + /* glsl */ `
+  varying vec3 vNormalW;
+  varying vec3 vRay;
+  uniform float seed;
+  void main() {
+    vec3 n = normalize(vNormalW);
+    vec3 ray = normalize(vRay);
+    float rim = 1.-clamp(dot(-ray,n),0.,1.);
+    float day = smoothstep(-.2,.58,dot(n,uSunDirection));
+    vec2 p = vec2(n.x+.23*n.z,n.y-.29*n.z)*5.+seed;
+    float f = fbm(p);
+    p += .12*sin(24.*f+2.*p.yx);
+    float detail = fbm(p*6.);
+    float land = smoothstep(.56,.585,f+.24*(detail-.4));
+    vec3 ocean = mix(vec3(.023,.135,.285),vec3(.14,.52,.65),smoothstep(.44,.59,f));
+    vec3 terrain = mix(vec3(.12,.29,.24),vec3(.74,.58,.36),detail);
+    vec3 albedo = mix(ocean,terrain,land);
+    float band = fbm(p*vec2(2.,5.)+vec2(uTime*.025,seed));
+    float clouds = smoothstep(.45,.72,band+.19*(detail-.5));
+    albedo = mix(albedo,vec3(.99,.95,.89),clouds);
+    vec3 color = mix(vec3(.065,.12,.22)+.08*albedo,albedo,day);
+    float cities = smoothstep(.86,1.,texture2D(field,p*1.75).r);
+    color += vec3(.98,.61,.31)*cities*land*(1.-day)*(1.-clouds)*.72;
+    color += vec3(.17,.41,.64)*pow(rim,2.)+vec3(.68,.79,.94)*pow(rim,9.);
+    color = mix(color,vec3(.93,.63,.47),.8*(1.-smoothstep(.01,.46,ray.y)));
+    gl_FragColor = vec4(color,1.);
+  }
+`;
+
+export function buildSkyAndLights(scene, profile, menu = false) {
+  const rnd = createRandom(2227);
+  const values = new Uint8Array(128 * 128);
+  for (let i = 0; i < values.length; i++) values[i] = rnd() * 256;
+  const noise = new THREE.DataTexture(values, 128, 128, THREE.RedFormat);
+  noise.minFilter = noise.magFilter = THREE.LinearFilter;
+  noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
+  noise.needsUpdate = true;
+  const direction = SUNSET_SUN_DIRECTION.clone();
+  if (menu) direction.z *= -1;
+  const uniforms = { field: { value: noise }, uSunDirection: { value: direction }, uTime: { value: 0 } };
+  const objects = [];
+  function sphere(name, radius, x, y, z, seed) {
+    const sky = !seed;
+    const material = new THREE.ShaderMaterial({
+      vertexShader: sky ? SKY_VERTEX : PLANET_VERTEX,
+      fragmentShader: sky ? SKY_FRAGMENT : PLANET_FRAGMENT,
+      uniforms: { ...uniforms, seed: { value: seed } },
+      side: sky ? THREE.BackSide : THREE.FrontSide,
+      depthWrite: false, toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, sky ? 16 : 52, sky ? 10 : 32), material);
+    mesh.position.set(x,y,z);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = sky ? -5 : -4;
+    objects.push(mesh);
+    return mesh;
+  }
+  sphere('sky-dome', 1, 0, 0, 0, 0);
+  const planet = menu ? sphere('second-earth', 36, -14, 30, -142, 3)
+    : sphere('second-earth', 42, -44, 50, 148, 3);
+  if (menu) sphere('home-earth', 12, 12, 20, -147, 13);
+  const count = profile.detail === 'low' ? 24 : 64;
+  const debris = new THREE.InstancedMesh(new THREE.BoxGeometry(.52,.16,.18),
+    new THREE.MeshBasicMaterial({ color: 0x988d84, fog: false }), count);
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < count; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r = 46 + rnd() * 17;
+    matrix.makeRotationZ(a + rnd());
+    matrix.setPosition(Math.cos(a)*r, Math.sin(a)*r*.65, (rnd()-.5)*10);
+    debris.setMatrixAt(i, matrix);
+  }
+  debris.position.copy(planet.position);
+  objects.push(debris);
+  const hemisphere = new THREE.HemisphereLight(0xc2deff, 0x7d6b64, 1.36);
+  const sun = new THREE.DirectionalLight(0xffd1a3, 3.1);
+  sun.position.copy(direction).multiplyScalar(86);
+  if (profile.shadows && !menu) {
+    sun.castShadow = true;
+    const size = profile.shadowMapSize || 1024;
+    sun.shadow.mapSize.set(size, size);
+    Object.assign(sun.shadow.camera, { left:-54, right:54, top:54, bottom:-54, near:2, far:184 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = -.00035;
+    sun.shadow.normalBias = .045;
+    sun.shadow.radius = 2;
+  }
+  const rim = new THREE.DirectionalLight(0x80caff, .65);
+  rim.position.set(34, 20, menu ? 24 : -24);
+  objects.push(hemisphere, sun, sun.target, rim);
+  scene.add(...objects);
+  return {
+    planet,
+    update(time) {
+      uniforms.uTime.value = time;
+      debris.rotation.z = .37 + time*.006;
+    },
+    dispose() {
+      scene.remove(...objects);
+      for (const item of objects) {
+        item.geometry?.dispose();
+        item.material?.dispose();
+      }
+      debris.dispose();
+      sun.shadow.dispose();
+      noise.dispose();
+    },
+  };
+}
 
 export class City {
   /**
@@ -381,13 +531,18 @@ export class City {
     this.root.name = 'City';
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x07111d);
-    this.scene.fog = new THREE.Fog(0x142536, 52, 165);
+    this.scene.fog = new THREE.Fog(0x849db9, 21, 144);
     this.scene.add(this.root);
 
     this._maxAnisotropy = Math.max(1, Math.min(4, renderer.capabilities.getMaxAnisotropy()));
-    this._textureSize = profile.tier === 'low' ? 128 : 256;
+    this._textureSize = profile.textureSize || (profile.tier === 'low' ? 128 : 256);
 
-    this._buildSkyAndLights();
+    // Generated PMREM environment probe (sunset sky + lit windows) for PBR
+    // reflections; cheap, one-shot at build time.
+    this._environmentTexture = createEnvironmentMap(renderer);
+    applyEnvironment(this.scene, this._environmentTexture, profile);
+
+    this.sky = buildSkyAndLights(this.scene, profile);
     this._buildTexturesAndMaterials();
     this._buildGround();
     this._buildHq();
@@ -396,6 +551,8 @@ export class City {
     this._buildStreetFurniture();
     this._buildCoverAndVehicles();
     this._buildEnergyInstallations();
+    this._landscape();
+    this._batchDistrict();
   }
 
   setReducedMotion(reducedMotion) {
@@ -406,40 +563,6 @@ export class City {
     const collider = { minX, maxX, minZ, maxZ, minY, maxY, label };
     this.colliders.push(collider);
     return collider;
-  }
-
-  _buildSkyAndLights() {
-    const skyMaterial = new THREE.ShaderMaterial({
-      vertexShader: SKY_VERTEX,
-      fragmentShader: SKY_FRAGMENT,
-      uniforms: {
-        uZenith: { value: new THREE.Color(0x040b17) },
-        uHorizon: { value: new THREE.Color(0x31465c) },
-        uSunColor: { value: new THREE.Color(0xffa25c) },
-        uSunDirection: { value: new THREE.Vector3(-0.52, 0.24, -0.82).normalize() },
-      },
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      toneMapped: false,
-    });
-    this._skyMaterial = skyMaterial;
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(190, 24, 12), skyMaterial);
-    sky.name = 'sky-dome';
-    sky.frustumCulled = false;
-    this.scene.add(sky);
-
-    const hemisphere = new THREE.HemisphereLight(0x9bc4f2, 0x1c1a1b, 1.25);
-    this.scene.add(hemisphere);
-    const sun = new THREE.DirectionalLight(0xffd2a3, 2.35);
-    sun.position.set(-34, 46, -40);
-    sun.target.position.set(0, 0, 2);
-    this.scene.add(sun);
-    this.scene.add(sun.target);
-    const rim = new THREE.DirectionalLight(0x4bd7ff, 0.48);
-    rim.position.set(30, 18, 24);
-    this.scene.add(rim);
-    this._sunLight = sun;
   }
 
   _buildTexturesAndMaterials() {
@@ -476,7 +599,7 @@ export class City {
       metal: new THREE.MeshStandardMaterial({ color: 0x2a323c, roughness: 0.55, metalness: 0.6 }),
       ivory: new THREE.MeshStandardMaterial({ color: 0xd7cfbd, roughness: 0.56, metalness: 0.18 }),
       ivoryDim: new THREE.MeshStandardMaterial({ color: 0x9c968a, roughness: 0.72, metalness: 0.16 }),
-      concrete: new THREE.MeshStandardMaterial({ color: 0x6e7272, roughness: 0.92, metalness: 0.04 }),
+      concrete: new THREE.MeshStandardMaterial({ color: 0x464d54, roughness: 0.92, metalness: 0.04 }),
       dark: new THREE.MeshStandardMaterial({ color: 0x0c1118, roughness: 0.72, metalness: 0.42 }),
       glassDark: new THREE.MeshStandardMaterial({
         color: 0x0b2133,
@@ -503,7 +626,7 @@ export class City {
       cyanGlow: new THREE.MeshBasicMaterial({ color: 0x67edff, toneMapped: false }),
       orangeGlow: new THREE.MeshBasicMaterial({ color: 0xff9a4d, toneMapped: false }),
       roadTexture: new THREE.MeshStandardMaterial({ map: groundRoad, roughness: 0.94, metalness: 0.06 }),
-      plazaTexture: new THREE.MeshStandardMaterial({ map: groundPlaza, roughness: 0.9, metalness: 0.08 }),
+      plazaTexture: new THREE.MeshStandardMaterial({ map: groundPlaza, roughness: 0.54, metalness: 0.12, bumpMap: groundPlaza, bumpScale: .028 }),
       sidewalkTexture: new THREE.MeshStandardMaterial({ map: groundSide, roughness: 0.92, metalness: 0.05 }),
       laneMark: new THREE.MeshBasicMaterial({ color: 0xc7c2b3, transparent: true, opacity: 0.66 }),
       laneWarm: new THREE.MeshBasicMaterial({ color: 0xffa24c, transparent: true, opacity: 0.7 }),
@@ -583,6 +706,20 @@ export class City {
     M.plazaTexture.map.repeat.set(7, 7);
     this._mesh(this.root, new THREE.PlaneGeometry(50, 48), M.plazaTexture, 0, 0.018, -8.5, -Math.PI / 2, 0, 0, 'plaza');
 
+    // Recessed service channel and crosswalk across the plaza approach.
+    for (const side of [-1, 1]) {
+      const x = side * 3.32;
+      this._mesh(this.root, new THREE.BoxGeometry(.18,.012,37), M.dark,x,.026,-8);
+      for(let j=0;j<32;j++){
+        this._mesh(this.root,new THREE.BoxGeometry(.14,.016,.026),M.roofLight,x,.029,-19+j*.23);
+      }
+      for (let j=0;j<8;j++) {
+        this._mesh(this.root,new THREE.BoxGeometry(.08,.01,2.15),M.ivoryDim,x+side*.2,.029,-22+j*4);
+      }
+    }
+    for(let j=-6;j<=6;j++){
+      this._mesh(this.root,new THREE.BoxGeometry(.26,.009,1.82),M.ivoryDim,j*.47,.029,-5.8);
+    }
     // Thin sidewalk bands around the plaza, roads and HQ. Each plane scales
     // its own UVs so the shared sidewalk texture stays one slab grid.
     M.sidewalkTexture.map.repeat.set(1, 1);
@@ -671,24 +808,29 @@ export class City {
     this._mesh(hq, new THREE.BoxGeometry(38.6, 0.32, 0.5), M.ivoryDim, 0, 5.55, 14.82);
     this._mesh(hq, new THREE.BoxGeometry(38.4, 0.12, 0.3), M.cyanGlow, 0, 6.36, 14.62);
 
+    // The offset lab tower opens a sightline towards the approaching planet.
+    const tower = new THREE.Group();
+    tower.scale.set(.54, .73, 1);
+    tower.position.set(9.5, 1.75, 0);
+    hq.add(tower);
     const towerGeo = createBuildingGeometry(32, 27, 23, 6.4, 12.8);
-    this._mesh(hq, towerGeo, M.facades.hqIvory, 0, 19.9, 29.5, 0, 0, 0, 'hq-tower');
-    this._mesh(hq, new THREE.BoxGeometry(33, 0.7, 24), M.ivory, 0, 33.55, 29.5);
-    this._mesh(hq, new THREE.BoxGeometry(30, 0.55, 21), M.roof, 0, 34.15, 29.5);
+    this._mesh(tower, towerGeo, M.facades.hqIvory, 0, 19.9, 29.5, 0, 0, 0, 'hq-tower');
+    this._mesh(tower, new THREE.BoxGeometry(33, 0.7, 24), M.ivory, 0, 33.55, 29.5);
+    this._mesh(tower, new THREE.BoxGeometry(30, 0.55, 21), M.roof, 0, 34.15, 29.5);
 
     // Vertical ceramic fins on the tower front.
     const finGeo = new THREE.BoxGeometry(0.34, 25.5, 0.5);
     for (const x of [-14.2, -10.4, -6.6, 6.6, 10.4, 14.2]) {
-      this._mesh(hq, finGeo, M.ivory, x, 20.2, 17.88);
+      this._mesh(tower, finGeo, M.ivory, x, 20.2, 17.88);
     }
     // Orange diagonal corner markers on the tower.
-    this._mesh(hq, new THREE.BoxGeometry(0.18, 8.5, 0.4), M.orange, -15.9, 25.4, 17.9, 0, 0, 0.16);
-    this._mesh(hq, new THREE.BoxGeometry(0.18, 8.5, 0.4), M.orange, 15.9, 25.4, 17.9, 0, 0, -0.16);
+    this._mesh(tower, new THREE.BoxGeometry(0.18, 8.5, 0.4), M.orange, -15.9, 25.4, 17.9, 0, 0, 0.16);
+    this._mesh(tower, new THREE.BoxGeometry(0.18, 8.5, 0.4), M.orange, 15.9, 25.4, 17.9, 0, 0, -0.16);
 
     // Fictional HQ sign (non-affiliation is printed on the sign itself).
-    const sign = this._mesh(hq, new THREE.PlaneGeometry(23, 5.75), M.sign, 0, 11.2, 17.82, 0, Math.PI, 0, 'hq-sign');
+    const sign = this._mesh(hq, new THREE.PlaneGeometry(10, 2.5), M.sign, 0, 6.34, 14.28, 0, Math.PI, 0, 'hq-sign');
     sign.renderOrder = 2;
-    this._mesh(hq, new THREE.BoxGeometry(23.6, 6.25, 0.25), M.dark, 0, 11.2, 17.98);
+    this._mesh(hq, new THREE.BoxGeometry(10.2, 2.7, 0.25), M.dark, 0, 6.34, 14.42);
 
     // Entrance: recessed dark glass, doors and canopy.
     this._mesh(hq, new THREE.BoxGeometry(10.5, 4.8, 0.35), M.glassDark, 0, 2.45, 14.42, 0, 0, 0, 'hq-entrance-glass');
@@ -725,19 +867,29 @@ export class City {
     this._gateSheet = energySheet;
 
     // Rooftop equipment and rotating comms beacon.
-    this._mesh(hq, new THREE.BoxGeometry(4.6, 2.2, 4.2), M.roofLight, -4.5, 35.5, 27);
-    this._mesh(hq, new THREE.BoxGeometry(3.8, 1.6, 3.8), M.roofLight, 4.5, 35.2, 27);
-    this._mesh(hq, new THREE.BoxGeometry(4.2, 2.8, 4.2), M.metal, 0, 35.9, 32);
-    this._mesh(hq, new THREE.CylinderGeometry(0.18, 0.32, 9, 8), M.metal, 0, 41.5, 30);
-    this._mesh(hq, new THREE.SphereGeometry(0.42, 12, 8), M.beaconCyan, 0, 46.1, 30);
-    const ring = this._mesh(hq, new THREE.TorusGeometry(2.1, 0.09, 8, 28), M.cyan, 0, 39.5, 30, Math.PI / 2, 0, 0);
+    this._mesh(tower, new THREE.BoxGeometry(4.6, 2.2, 4.2), M.roofLight, -4.5, 35.5, 27);
+    this._mesh(tower, new THREE.BoxGeometry(3.8, 1.6, 3.8), M.roofLight, 4.5, 35.2, 27);
+    this._mesh(tower, new THREE.BoxGeometry(4.2, 2.8, 4.2), M.metal, 0, 35.9, 32);
+    this._mesh(tower, new THREE.CylinderGeometry(0.18, 0.32, 9, 8), M.metal, 0, 41.5, 30);
+    this._mesh(tower, new THREE.SphereGeometry(0.42, 12, 8), M.beaconCyan, 0, 46.1, 30);
+    const ring = this._mesh(tower, new THREE.TorusGeometry(2.1, 0.09, 8, 28), M.cyan, 0, 39.5, 30, Math.PI / 2, 0, 0);
     this.spinners.push({ mesh: ring, speedY: 0.5, speedZ: 0 });
-    const ring2 = this._mesh(hq, new THREE.TorusGeometry(1.45, 0.055, 8, 24), M.orange, 0, 40.7, 30, Math.PI / 2.4, 0, 0);
+    const ring2 = this._mesh(tower, new THREE.TorusGeometry(1.45, 0.055, 8, 24), M.orange, 0, 40.7, 30, Math.PI / 2.4, 0, 0);
     this.spinners.push({ mesh: ring2, speedY: -0.78, speedZ: 0 });
-    this._hqBeacon = this._mesh(hq, new THREE.SphereGeometry(0.34, 10, 8), M.beaconOrange, -12.5, 34.9, 20.5);
+    this._hqBeacon = this._mesh(tower, new THREE.SphereGeometry(0.34, 10, 8), M.beaconOrange, -12.5, 34.9, 20.5);
     this.beacons.push(this._hqBeacon);
 
-    this.addCollider(-19, 19, 14.5, 44.2, 35, 0, 'hq');
+    this.addCollider(-19, 19, 14.24, 44.2, 6.8, 0, 'hq');
+    this.addCollider(.7, 18.3, 17.6, 41.5, 27, 6.5, 'hq-tower');
+    this.addCollider(-6.4, 6.4, 11.5, 12.1, 3.38, 3.07, 'gate-beam');
+    this.addCollider(-5.8, 5.8, 12.45, 14.5, 5.35, 5, 'canopy');
+    for (const x of [-17, -13, -9, 9, 13, 17]) {
+      this._mesh(hq, new THREE.BoxGeometry(.44, 5.7, .8), M.ivory, x, 2.85, 14.7);
+      this._mesh(hq, new THREE.BoxGeometry(2.9, .1, .1), M.windowGlow, x, 5.29, 14.45);
+    }
+    for (let y = 10; y < 33; y += 6.4) {
+      this._mesh(tower, new THREE.BoxGeometry(33, .38, 24.5), M.ivoryDim, 0, y, 29.5);
+    }
   }
 
   _buildBuildings() {
@@ -753,6 +905,16 @@ export class City {
 
       const geometry = createBuildingGeometry(b.w, b.h, b.d, 6, 12.8);
       this._mesh(group, geometry, M.facades[b.style], b.x, b.h / 2, b.z);
+      if (b.style === 'concrete' || b.style === 'steel') {
+        for (let floor=4;floor<b.h;floor+=6.4) {
+          this._mesh(group,new THREE.BoxGeometry(b.w+1.25,.31,b.d+1.25),
+            b.style === 'steel' ? M.roofLight : M.ivoryDim,b.x,floor,b.z);
+        }
+      } else {
+        for (const part of [-.47,-.31,.31,.47]) {
+          this._mesh(group,new THREE.BoxGeometry(.34,b.h,b.d+.65),M.metal,b.x+b.w*part,b.h/2,b.z);
+        }
+      }
       const roofCap = this._mesh(group, new THREE.BoxGeometry(b.w + 0.5, 0.5, b.d + 0.5), M.roof, b.x, b.h + 0.25, b.z);
       roofCap.name = `roof-${b.id}`;
 
@@ -847,7 +1009,7 @@ export class City {
       [-22, 13.6, 0], [22, 13.6, 0],
     ];
     const poleGeo = new THREE.CylinderGeometry(0.07, 0.11, 6.4, 6);
-    const armGeo = new THREE.BoxGeometry(0.08, 0.08, 1.5);
+    const armGeo = new THREE.BoxGeometry(1.5, 0.08, 0.08);
     const headGeo = new THREE.BoxGeometry(0.34, 0.1, 0.68);
     const poles = new THREE.InstancedMesh(poleGeo, M.metal, lampPositions.length);
     const arms = new THREE.InstancedMesh(armGeo, M.metal, lampPositions.length);
@@ -862,9 +1024,11 @@ export class City {
       matrix.makeTranslation(x + towardCenter * 1.35, 6.28, z);
       heads.setMatrixAt(index, matrix);
 
+      this.addCollider(x-.1,x+.1,z-.1,z+.1,6.4,0,'lamp');
+      if (this.profile.detail === 'low') return;
       const glow = new THREE.Sprite(M.lampGlow);
       glow.position.set(x + towardCenter * 1.35, 6.1, z);
-      glow.scale.set(3.2, 3.2, 1);
+      glow.scale.set(1.65, 1.65, 1);
       this.root.add(glow);
     });
     poles.instanceMatrix.needsUpdate = true;
@@ -883,6 +1047,7 @@ export class City {
     bollardPositions.forEach(([x, z], index) => {
       matrix.makeTranslation(x, 0.35, z);
       bollards.setMatrixAt(index, matrix);
+      this.addCollider(x-.15,x+.15,z-.15,z+.15,.7,0,'bollard');
     });
     bollards.instanceMatrix.needsUpdate = true;
     this.root.add(bollards);
@@ -910,6 +1075,16 @@ export class City {
       this._mesh(group, new THREE.BoxGeometry(b.w * 0.82, 0.12, 0.12), M.cyanGlow, 0, b.h * 0.66 + 0.18, 0.02);
       this._mesh(group, new THREE.BoxGeometry(b.w * 0.7, 0.8, 0.08), M.dark, 0, b.h * 0.32, b.d * 0.53);
       this._mesh(group, new THREE.BoxGeometry(b.w * 0.62, 0.12, 0.09), M.orangeGlow, 0, b.h * 0.36, b.d * 0.54);
+      // Recessed steel face, diagonal hazard bands and side stanchions.
+      this._mesh(group,new THREE.BoxGeometry(b.w*.86,.81,.06),M.dark,0,.69,-b.d*.51);
+      for (const side of [-1,1]) {
+        this._mesh(group,new THREE.BoxGeometry(.21,b.h,.28),M.roof,side*(b.w*.46),b.h/2,0);
+        this._mesh(group,new THREE.BoxGeometry(.16,.12,.32),M.orangeGlow,side*(b.w*.46),b.h-.11,0);
+        for (let n=0;n<3;n++) {
+          this._mesh(group,new THREE.BoxGeometry(.095,.51,.03),M.ivoryDim,side*(b.w*.33-n*.24),.69,-b.d*.56,0,0,side*-.52);
+        }
+      }
+      this._mesh(group,new THREE.BoxGeometry(b.w*.92,.06,.12),M.cyanGlow,0,b.h-.045,0);
       this._addContactShadow(group, 0, 0, b.w + 1.2, b.d + 1.5, 0.72).position.y += 0.005;
       this.addCollider(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2, b.h, 0, 'barricade');
       this.barriers.push(b);
@@ -934,8 +1109,17 @@ export class City {
       const paint =
         v.paint === 'ivory' ? M.ivory : v.paint === 'graphite' ? M.roofLight : M.dark;
       this._mesh(group, bodyGeo, paint, 0, 0.62, 0, 0, 0, 0).scale.set(1.94, 0.5, 4.3);
-      this._mesh(group, bodyGeo, paint, 0, 0.94, -0.2).scale.set(1.7, 0.46, 2.1);
-      this._mesh(group, bodyGeo, M.glassDark, 0, 0.96, -0.2).scale.set(1.56, 0.36, 1.72);
+      this._mesh(group, bodyGeo, paint, 0, 1.32, -0.2).scale.set(1.54, 0.09, 1.72);
+      for (const end of [-1,1]) {
+        this._mesh(group,bodyGeo,M.glassDark,0,1.07,-.2+end*1.07,-end*.82).scale.set(1.58,.68,.08);
+        this._mesh(group,bodyGeo,paint,end*.82,1.04,-.2).scale.set(.08,.54,.12);
+        this._mesh(group,bodyGeo,M.metal,end*.995,.57,0).scale.set(.08,.32,1.92);
+      }
+      if (v.paint === 'ivory') {
+        this._mesh(group,bodyGeo,M.orangeGlow,0,1.42,-.3).scale.set(.92,.11,.22);
+        this._mesh(group,bodyGeo,M.orange,0,.76,0).scale.set(1.98,.13,4.17);
+      }
+      this._mesh(group, bodyGeo, M.glassDark, 0, 0.96, -0.2).scale.set(1.6, 0.5, 1.72);
       this._mesh(group, bodyGeo, M.dark, 0, 0.38, 0).scale.set(2.02, 0.2, 4.36);
       this._mesh(group, bodyGeo, M.cyanGlow, 0, 0.7, 2.16).scale.set(1.42, 0.08, 0.05);
       this._mesh(group, bodyGeo, M.orangeGlow, 0, 0.7, -2.16).scale.set(1.42, 0.08, 0.05);
@@ -951,6 +1135,153 @@ export class City {
       const halfD = rotated ? 1.05 : 2.3;
       this.addCollider(v.x - halfW, v.x + halfW, v.z - halfD, v.z + halfD, 1.5, 0, 'vehicle');
     }
+  }
+
+  _landscape() {
+    const M = this.materials;
+    const rnd = createRandom(9420);
+    const detailed = this.profile.detail !== 'low';
+    const unit = new THREE.BoxGeometry();
+    const block = (mat,x,y,z,w,h,d) => {
+      const mesh = this._mesh(this.root,unit,mat,x,y,z);
+      mesh.scale.set(w,h,d);
+      return mesh;
+    };
+    const green = [0x496846, 0x809355, 0x374935, 0x788342].map(color =>
+      new THREE.MeshStandardMaterial({ color, roughness: .93 }));
+    this._extraMaterials = [...(this._extraMaterials || []), ...green];
+    // Raised beds keep trees clear of the central firing lines. Foliage is
+    // permeable, while trunks and retaining walls have solid footprints.
+    const beds = [[-11,10],[11,10],[-19,5],[19,5],[-23,-22],[23,-22]];
+    const clusters = new THREE.IcosahedronGeometry(1, detailed ? 1 : 0);
+    const limb = new THREE.CylinderGeometry(.052,.14,1,6);
+    const blades = Math.round(130*(this.profile.grassDensity ?? .5));
+    const grass = new THREE.InstancedMesh(new THREE.ConeGeometry(.04,1,3),
+      new THREE.MeshLambertMaterial({ color: 0x83935a }), blades * beds.length);
+    const blade = new THREE.Object3D();
+    let index = 0;
+    for (const [x,z] of beds) {
+      block(M.ivoryDim,x,.28,z,3.4,.5,1.5);
+      block(M.dark,x,.55,z,3.2,.07,1.3);
+      block(M.windowGlow,x,.37,z-.76,2.95,.045,.035);
+      this.addCollider(x-1.7,x+1.7,z-.75,z+.75,.56,0,'planter');
+      this.addCollider(x-.15,x+.15,z-.15,z+.15,3.4,.56,'trunk');
+      this._addContactShadow(this.root,x,z,5,2.9);
+      this._addContactShadow(this.root,x-2,z-2,6,5,.42);
+      const trunk = this._mesh(this.root,limb,M.roofLight,x,1.87,z);
+      trunk.scale.set(1.32,2.84,1.32);
+      for (let i=0;i<6;i++) {
+        const a = i*2.4;
+        const dx = Math.cos(a), dz = Math.sin(a);
+        const branch = this._mesh(this.root,limb,M.roof,x+dx*.47,2.61+i*.12,z+dz*.47,dz*.7,0,-dx*.7);
+        branch.scale.set(.58,1.68,.58);
+        for (let j=0;j<(detailed ? 4 : 2);j++) {
+          const leaf = this._mesh(this.root,clusters,green[(i+j)%4],
+            x+dx+rnd()-.5,3.1+i*.22+rnd()*.6,z+dz+rnd()-.5,rnd()*.4,rnd()*5,rnd()*.3);
+          leaf.scale.set(.84+rnd()*.55,.49+rnd()*.36,.95);
+        }
+      }
+      for (let i=0;i<blades;i++) {
+        blade.position.set(x+3*(rnd()-.5),.65,z+1.2*(rnd()-.5));
+        blade.rotation.set(rnd()-.5,rnd()*6,rnd()-.5);
+        blade.scale.y=.21+rnd()*.37;
+        blade.updateMatrix();
+        grass.setMatrixAt(index++,blade.matrix);
+      }
+    }
+    this.root.add(grass);
+    // The roof garden occupies the uncovered west wing.
+    for (let i=0; i<16; i++) {
+      const shrub = this._mesh(this.root,clusters,green[i%4],-17+i,7,17+rnd());
+      shrub.scale.set(1,.37+rnd()*.56,1.3);
+    }
+    for (const side of [-1,1]) {
+      // Drainage, painted loading bays and maintenance access.
+      for (let z=-30;z<14;z+=8) {
+        block(M.metal,side*24.3,.024,z,.5,.025,1.25);
+        for (let k=-4;k<=4;k++) block(M.dark,side*24.3,.039,z+.13*k,.43,.01,.074);
+        block(M.ivoryDim,side*22,.028,z,4,.014,.07);
+        block(M.concrete,side*25.5,.054,z,.25,.105,7.96);
+      }
+      for (const z of [-26,4]) {
+        this._mesh(this.root,new THREE.CylinderGeometry(.54,.54,.035,20),M.roofLight,side*10,.016,z);
+        this._mesh(this.root,new THREE.CylinderGeometry(.44,.44,.036,20),M.metal,side*10,.018,z);
+      }
+      const x = side*23;
+      block(M.roofLight,x,.8,9,1.4,1.6,.76);
+      block(M.orange,x,1.31,8.6,1.24,.12,.04);
+      this.addCollider(x-.7,x+.7,8.62,9.38,1.6,0,'cabinet');
+      block(M.dark,side*28.5,4.5,-31.2,.44,1.2,.47);
+      block(M.orangeGlow,side*28.5,4.87,-31.44,.22,.2,.025);
+      // Inset lighting guides pedestrians towards the scanner.
+      for (let z=-20; z<11; z+=2.6) {
+        block(M.roofLight,side*4.8,.024,z,.23,.025,2.54);
+        block(M.windowGlow,side*4.8,.041,z,.07,.014,.42);
+      }
+    }
+    // A ruptured panel and its scattered hardware along the west curb.
+    for (let i=0; i<(detailed ? 48 : 12); i++) {
+      const shard = block(i%3 ? M.metal : M.ivoryDim,-12+rnd()*5,.064,-8+rnd()*4,
+        .09+rnd()*.31,.06,.04+rnd()*.16);
+      shard.rotation.y=rnd()*6;
+    }
+    if (detailed) {
+      // Pooled, wind-driven wisps from the vent and damaged skyline.
+      const haze = new THREE.SpriteMaterial({ map:this.contactShadowTexture, transparent:true,
+        depthWrite:false, opacity:.32, color:0x737e89 });
+      this._wisps = [];
+      for (let i=0;i<9;i++) {
+        const plume = new THREE.Sprite(haze);
+        this._wisps.push(plume);
+        this.root.add(plume);
+      }
+    }
+  }
+
+  /** Bake fixed parts in world coordinates. Keep moving joints and instanced props separate. */
+  _batchDistrict() {
+    this.root.updateMatrixWorld(true);
+    const M = this.materials;
+    const alloy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .64, metalness: .23 });
+    const lamps = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+    const batches = new Map();
+    const moving = new Set([...this.beacons, ...this.spinners.map(s => s.mesh), this._gateSheet]);
+    const old = [];
+    this.root.traverse(mesh => {
+      if (!mesh.isMesh || mesh.isInstancedMesh || moving.has(mesh)) return;
+
+      const src = mesh.material;
+      let material = src;
+      let zone = '';
+      if (src.map === this.contactShadowTexture) material = M.contactShadow;
+      else if (!src.map && !src.transparent && src !== M.glassDark) {
+        material = src.isMeshBasicMaterial || src === M.cyan || src === M.orange ? lamps : alloy;
+        const [x,,z] = mesh.matrixWorld.elements.slice(12);
+        if (material === alloy) zone = (x < 0 ? 'west' : 'east') + (z < 0 ? '-south' : '-north');
+      }
+      const key = material.id + zone;
+      if (!batches.has(key)) batches.set(key, { material, items: [] });
+      batches.get(key).items.push({ geometry: mesh.geometry, matrix: mesh.matrixWorld, color: src.color });
+      old.push(mesh);
+    });
+    for (const [key, { material, items }] of batches) {
+      const geo = mergeTransformed(items);
+      if (material.vertexColors) {
+        const colors = new Float32Array(geo.attributes.position.count * 3);
+        let i = 0;
+        for (const { geometry, color } of items) {
+          const count = geometry.index?.count ?? geometry.attributes.position.count;
+          for (let j = 0; j < count; j++, i += 3) color.toArray(colors, i);
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      }
+      const mesh = this._mesh(this.root, geo, material);
+      mesh.name = 'district-' + key;
+      mesh.receiveShadow = Boolean(material.isMeshStandardMaterial);
+      mesh.castShadow = mesh.receiveShadow && geo.boundingBox.max.y > .3;
+    }
+    for (const mesh of old) mesh.removeFromParent();
+    for (const geo of new Set(old.map(mesh => mesh.geometry))) geo.dispose();
   }
 
   _buildEnergyInstallations() {
@@ -1001,20 +1332,33 @@ export class City {
       const pulse = 1 + Math.sin(elapsed * 2.6 * motion + i * 1.7) * 0.05;
       p.group.scale.y = pulse;
     }
+    if (this._wisps) {
+      for (let i=0; i<this._wisps.length; i++) {
+        const t = (elapsed*.056*motion+i/this._wisps.length)%1;
+        const plume = this._wisps[i];
+        plume.position.set(24+12*t,14+27*t,58);
+        plume.scale.setScalar((8+24*t)*Math.sin(Math.PI*t));
+      }
+    }
+    this.sky.update(elapsed * motion);
   }
 
   dispose() {
+    this.sky.dispose();
     const geometries = new Set();
     const materials = new Set();
     this.scene.traverse((object) => {
+      if (object.isInstancedMesh) object.dispose();
       if (object.geometry) geometries.add(object.geometry);
       const mats = Array.isArray(object.material) ? object.material : [object.material];
       for (const material of mats) if (material) materials.add(material);
     });
+    for (const mat of Object.values(this.materials)) if (mat.isMaterial) materials.add(mat);
     for (const extra of this._extraMaterials || []) materials.add(extra);
     for (const geometry of geometries) geometry.dispose();
     for (const texture of this._textures) texture.dispose();
     for (const material of materials) material.dispose();
+    if (this._environmentTexture) this._environmentTexture.dispose();
     this.scene.clear();
   }
 }

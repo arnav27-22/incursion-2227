@@ -147,38 +147,49 @@ export class AegisAnimator {
       const amp = (0.43 + run * 0.34) * clamp(move, 0, 1) * (aiming ? 0.58 : 1) * (shield ? 0.55 : 1);
       const kneeAmp = (0.48 + run * 0.78) * clamp(move, 0, 1.2) * (aiming ? 0.62 : 1) * (shield ? 0.6 : 1);
       const stride = s * direction;
+      const reach = (0.86 + run * 0.22) * clamp(move, 0, 1) * (aiming ? 0.58 : 1) * (shield ? 0.5 : 1);
       t.lThighX += -amp * stride;
       t.rThighX += amp * stride;
       t.lShinX += kneeAmp * Math.max(0, Math.sin(phase + 0.9));
       t.rShinX += kneeAmp * Math.max(0, Math.sin(phase + Math.PI + 0.9));
-      t.lFootX += -0.42 * (t.lThighX * 0.6 + t.lShinX * 0.55);
-      t.rFootX += -0.42 * (t.rThighX * 0.6 + t.rShinX * 0.55);
-      t.pelvisY += (0.018 + run * 0.034) * Math.abs(cph) * clamp(move, 0, 1) - 0.022 * clamp(move, 0, 1);
-      t.pelvisYaw += 0.07 * stride * clamp(move, 0, 1);
-      t.pelvisRoll += -clamp(localX / walkSpeed, -1, 1) * 0.055 - 0.025 * stride * run;
+      // Foot planting: cancel the accumulated leg pitch so the stance foot stays
+      // flat while the trailing leg rolls onto its toe during push-off.
+      const plantLeg = (thighKey, shinKey, footKey, legPhase) => {
+        const toeOff = Math.max(0, Math.sin(legPhase - 0.35)) * 0.34 * (0.5 + run * 0.5) * clamp(move, 0, 1);
+        const strike = Math.max(0, Math.sin(legPhase + 2.2)) * 0.12 * clamp(move, 0, 1);
+        t[footKey] = -0.035 - (t[thighKey] * reach + (t[shinKey] - 0.035)) * 0.94 + toeOff - strike;
+      };
+      plantLeg('lThighX', 'lShinX', 'lFootX', phase);
+      plantLeg('rThighX', 'rShinX', 'rFootX', phase + Math.PI);
+      t.pelvisY += (0.018 + run * 0.034) * Math.abs(cph) * clamp(move, 0, 1) - 0.024 * clamp(move, 0, 1);
+      t.pelvisYaw += 0.075 * stride * clamp(move, 0, 1);
+      t.pelvisRoll += -clamp(localX / walkSpeed, -1, 1) * 0.055 - 0.028 * stride * run;
       t.spineY += -0.1 * stride * clamp(move, 0, 1);
-      t.chestY += -0.12 * stride * clamp(move, 0, 1);
-      t.pelvisPitch += -0.02 - 0.055 * run * clamp(move, 0, 1);
-      t.chestX += -0.035 * run - 0.02 * clamp(move, 0, 1);
+      t.chestY += -0.13 * stride * clamp(move, 0, 1);
+      t.pelvisPitch += -0.02 - 0.085 * run * clamp(move, 0, 1);
+      t.chestX += -0.06 * run - 0.025 * clamp(move, 0, 1);
       t.chestZ += clamp(localX / walkSpeed, -1, 1) * 0.035;
+      t.headX += 0.045 * run * clamp(move, 0, 1);
+      t.headY += -0.03 * stride * run * clamp(move, 0, 1);
 
       if (strafing) {
         // Side-step emphasis when aiming and strafing.
         const side = Math.sign(localX);
-        t.lThighZ += 0.1 * Math.abs(stride) * side;
-        t.rThighZ += 0.1 * Math.abs(stride) * side;
-        t.pelvisRoll += -side * 0.045;
+        t.lThighZ += 0.11 * Math.abs(stride) * side;
+        t.rThighZ += 0.11 * Math.abs(stride) * side;
+        t.pelvisRoll += -side * 0.05;
+        t.pelvisYaw += side * 0.07 * Math.abs(localZ > 0 ? 1 : 0.6);
       }
 
       // Arm swing (overridden below when aiming or shielding).
-      const armAmp = (0.24 + run * 0.36) * clamp(move, 0, 1) * (shield ? 0.45 : 1);
+      const armAmp = (0.24 + run * 0.42) * clamp(move, 0, 1) * (shield ? 0.45 : 1);
       t.lUpperX += armAmp * stride;
-      t.rUpperX += -armAmp * stride;
-      t.lForeX += -0.16 - 0.45 * run * clamp(move, 0, 1);
-      t.rForeX += -0.08 - 0.25 * run * clamp(move, 0, 1);
+      t.rUpperX += -armAmp * 0.55 * stride;
+      t.lForeX += -0.16 - 0.55 * run * clamp(move, 0, 1);
+      t.rForeX += -0.1 - 0.3 * run * clamp(move, 0, 1);
       t.lShoulderZ += 0.03 * stride;
       t.rShoulderZ += -0.03 * stride;
-      t.headY += 0.04 * stride * clamp(move, 0, 1);
+      t.headY += 0.035 * stride * clamp(move, 0, 1);
     }
 
     // --- Airborne ----------------------------------------------------------
@@ -241,6 +252,29 @@ export class AegisAnimator {
       t.headY *= 0.3;
     }
 
+    // --- Weapon inspection: rifle cradled across the chest for close viewing --
+    if (state.weaponInspect) {
+      t.lShoulderX = -0.05;
+      t.rShoulderX = -0.04;
+      t.lUpperX = -0.72;
+      t.lUpperY = 0.66;
+      t.lUpperZ = 0.34;
+      t.lForeX = -1.22;
+      t.lForeZ = -0.2;
+      t.lHandX = -0.12;
+      t.rUpperX = -0.88;
+      t.rUpperY = -0.36;
+      t.rUpperZ = -0.2;
+      t.rForeX = -0.98;
+      t.rForeZ = 0.2;
+      t.rHandX = 0.1;
+      t.chestX = -0.02;
+      t.chestY = 0.1;
+      t.spineX = 0.02;
+      t.headX = 0.08;
+      t.headY = 0.16;
+    }
+
     // --- Energy shield -----------------------------------------------------
     if (shield) {
       t.lShoulderX = -0.08;
@@ -266,6 +300,23 @@ export class AegisAnimator {
         t.rForeX = -0.55;
         t.rUpperZ = 0.16;
       }
+    }
+
+    // Brace the lower body during a dash, then extend the free palm on discharge.
+    if (state.dodging) {
+      t.pelvisY -= .13;
+      t.chestX += .32;
+      t.lThighX -= .59;
+      t.rShinX += .62;
+      t.lUpperX += .45;
+    }
+    if (state.discharge > 0) {
+      const burst = state.discharge;
+      t.lUpperX -= burst * 1.42;
+      t.lUpperZ -= burst * .64;
+      t.lForeX *= 1 - burst;
+      t.chestY += burst * .24;
+      t.pelvisY -= burst * .07;
     }
 
     // --- Recoil, damage, defeat -------------------------------------------
@@ -350,7 +401,10 @@ export class AegisAnimator {
     // so aiming with the right arm raised still points the barrel forward.
     const chainX =
       c.pelvisPitch + c.spineX + c.chestX + c.rShoulderX + c.rUpperX + c.rForeX + c.rHandX;
+    // Also counter most of the roll so the rifle stays upright when aiming.
+    const chainZ = c.rootRoll + c.pelvisRoll + c.spineZ + c.chestZ + c.rShoulderZ + c.rUpperZ + c.rForeZ + c.rHandZ;
     g.Weapon.rotation.x = -chainX + 0.035;
+    g.Weapon.rotation.z = -chainZ * 0.82;
     g.Weapon.position.set(
       this.weaponBase.x,
       this.weaponBase.y + c.weaponKick * 0.12,
