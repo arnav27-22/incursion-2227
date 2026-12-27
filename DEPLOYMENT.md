@@ -8,7 +8,7 @@
 - **Host:** GitHub Pages (native static Pages build, **not** GitHub Actions deployment)
 - **Public URL:** <https://arnav27-22.github.io/incursion-2227/>
 - **Custom domain:** none
-- **Deployment status:** **Live (2026-12-27)** — Phase 0 foundation verified live; **Phase 1 deployment pending** for commit `PENDING_HASH` (`feat: implement first playable third-person combat mission`). Post-push build ID, timings and live smoke results are recorded in section 6.2 and in `STATUS.md` after verification.
+- **Deployment status:** **Live (2026-12-27)** — Phase 0 foundation retained; **Phase 1 verified live** for commit `257d3a1776e0bebd1528deb76233d35334a633c0` (`feat: implement first playable third-person combat mission`) and the verified code head `da2f1ed89c85aa3d6e6433b01e21e86cad7b3b7a` (`fix: hide debug telemetry dock on touch layouts`). Pages built `da2f1ed` at `2026-12-27T16:32:18Z` (~33.6 s); live desktop, Canvas 2D gate and touch smoke checks passed with zero console/page errors. Details in section 6.2 and `STATUS.md`.
 
 Phase 0 verification (retained for history): foundation commit `baf8e1afc86bf01d56beff75e9999eec0eb72285` — Pages build `built` at `2026-12-27T14:27:19Z` (~42.9 s); HTTPS 200, assets 200 with correct MIME types.
 
@@ -85,17 +85,20 @@ Do not add a Pages deploy workflow or `pages: write` permission while native bra
 - [x] Validation workflow run [`52122581548`](https://github.com/arnav27-22/incursion-2227/actions/runs/52122581548) is green for `baf8e1a` and retains `contents: read`.
 - [x] No secrets, tokens, `.env` files or private paths appear in staged repository files; validator secret-pattern scan passed.
 
-### 6.2 Phase 1 results (pending push)
+### 6.2 Phase 1 results (verified 2026-12-27)
 
-- [ ] Phase 1 commit `PENDING_HASH` (`feat: implement first playable third-person combat mission`) pushed to `main` without force.
-- [ ] `Validation` workflow run for `PENDING_HASH` green: install, `npm run validate` (342 checks), `npm test` (48 tests), `npm run build`.
-- [ ] Pages latest build for `PENDING_HASH` reports `built`; public URL returns HTTPS 200 with the Phase 1 `docs/index.html` (33.6 kB, main menu markup present).
-- [ ] Live URL asset checks: all new `js/game/*.js` modules load 200 with JavaScript MIME type; CSS files load; no 404s.
-- [ ] Live headless smoke: menu ready on desktop auto → Low; `PLAY GAME` starts *FIRST CONTACT*; `?renderer=2d` shows the Canvas 2D gate with `PLAY GAME` unavailable; live mobile-width check (390×844 touch) has no console errors or overflow.
-- [ ] Local `docs/` tree used for the Phase 1 browser verification is identical to the pushed tree (`git status` clean after the docs follow-up), and no `_tmp-*` or `dist/` files are committed.
-- [ ] Validator secret-pattern scan passed on the pushed tree.
+- [x] Phase 1 feature commit `257d3a1776e0bebd1528deb76233d35334a633c0` (`feat: implement first playable third-person combat mission`) pushed to `main` without force; remote `main` resolved to that SHA via the GitHub REST API.
+- [x] `Validation` workflow run [`52137506618`](https://github.com/arnav27-22/incursion-2227/actions/runs/52137506618) for `257d3a1`: `completed` / `success` (created `2026-12-27T16:26:47Z`), read-only `contents: read` retained.
+- [x] Pages latest build for `257d3a1`: `built` at `2026-12-27T16:27:14Z` (build `28477` ms).
+- [x] Live smoke on `257d3a1` passed for desktop, fallback and mobile; it also caught the `?debug=stats` telemetry dock still rendering on touch. Follow-up fix commit `da2f1ed89c85aa3d6e6433b01e21e86cad7b3b7a` (`fix: hide debug telemetry dock on touch layouts`) was pushed to `main` without force; remote `main` resolved to that SHA.
+- [x] `Validation` workflow run [`52138121866`](https://github.com/arnav27-22/incursion-2227/actions/runs/52138121866) for `da2f1ed`: `completed` / `success` (created `2026-12-27T16:31:46Z`, updated `16:32:06Z`). Steps: Set up job, Check out repository, Set up Node.js, Install pinned dependencies, Validate structure/syntax/local references, Run unit tests, Verify Vite production build, Post steps and Complete job — all `success`.
+- [x] Pages latest build for `da2f1ed`: `built` at `2026-12-27T16:32:18Z` (created `16:31:45Z`, 33.6 s). Public URL <https://arnav27-22.github.io/incursion-2227/> returned HTTPS 200 with the Phase 1 `docs/index.html` (33,729 bytes, `INCURSION 2227` title, menu markup and *FIRST CONTACT* copy present).
+- [x] Live URL asset checks: all 50 files tracked under `docs/` returned HTTP 200 with no 404s; all 37 non-empty files had the expected MIME types (JS `application/javascript`, CSS `text/css`, HTML `text/html`, SVG `image/svg+xml`, licence `text/plain`); zero-byte `.nojekyll` and `.gitkeep` placeholders returned 200 as expected. `css/hud.css` (25,867 bytes) includes the touch-telemetry fix; no bare specifiers or root-absolute paths were introduced.
+- [x] Live headless smoke on `da2f1ed`: desktop auto-selected Low with menu and no overflow; `PLAY GAME` started Wave 1 with 2 drones, audio unlocked `running`, real `W` movement moved 4.48 m, real mouse firing spent 16 energy, `P` pause → `Escape` resume → pause menu → Return to Menu kept the Wave 1 checkpoint, `CONTINUE` survived a full reload and resumed Wave 1, 0 console/page errors. `?renderer=2d&debug=stats` showed the Canvas 2D gate (`PLAY GAME` unavailable/`aria-disabled`, `CONTINUE` hidden); clicking it kept the menu and showed the WebGL2 toast. 390×844 → 844×390 touch: tap started Wave 1 in touch mode, touch controls visible, telemetry dock `display: none` in portrait and landscape, no overflow, 0 console/page errors.
+- [x] No `dist/`, `_tmp-*`, browser profiles or probe scripts are committed; `references/Incursion-Suit.png` remains untracked by design.
+- [x] `npm run check` (342 validator checks, 48 tests) and `npm run build` (37 modules; JS 765.64 kB / 198.28 kB gzip, CSS 49.57 kB / 10.80 kB gzip, HTML 33.63 kB / 7.67 kB gzip) passed locally after the fix; validator secret-pattern scan passed.
 
-> The local Phase 1 browser evidence (32 screenshots, 48 unit tests, 342 validator checks, build sizes, headless performance smoke) is recorded in `TESTING.md` and `STATUS.md`. Live-URL checks for Phase 1 are performed after the push and recorded in the follow-up docs commit.
+> The local Phase 1 browser evidence (32 screenshots, 48 unit tests, 342 validator checks, build sizes, headless performance smoke) is recorded in `TESTING.md` and `STATUS.md`; full live-check detail is in `TESTING.md` §7.1. This documentation follow-up commit changes only Markdown files and does not alter the deployed `docs/` tree verified at `da2f1ed`.
 
 ## 7. Troubleshooting
 

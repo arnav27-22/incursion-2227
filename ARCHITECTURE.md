@@ -208,7 +208,7 @@ Profiles are defined in `QualityManager.js` and documented in `PERFORMANCE_BUDGE
 ## 9. Build and tooling architecture
 
 - `vite.config.js` sets `root: 'docs'`, `base: './'`, `publicDir: false`, dev host `127.0.0.1:5173`, preview host `127.0.0.1:4173`, build `outDir: '../dist'`, target `es2022`, no source maps.
-- Vite dev serves `docs/` directly. The build bundles the app into `dist/` as a sanity check (Phase 1: 37 modules, JS 765.64 kB / 198.28 kB gzip, CSS 49.54 kB / 10.79 kB gzip, HTML 33.63 kB / 7.66 kB gzip; expected >500 kB chunk advisory from bundled Three.js). `dist/` is ignored and not deployed.
+- Vite dev serves `docs/` directly. The build bundles the app into `dist/` as a sanity check (Phase 1: 37 modules, JS 765.64 kB / 198.28 kB gzip, CSS 49.57 kB / 10.80 kB gzip, HTML 33.63 kB / 7.67 kB gzip; expected >500 kB chunk advisory from bundled Three.js). `dist/` is ignored and not deployed.
 - Three.js is vendored by bundling `node_modules/three/build/three.module.js` with Rolldown into one minified ES module with its licence banner. See `DEVELOPMENT.md`.
 - `tools/validate.mjs` is zero-dependency and enforces required files, exact pins, Node engine, JS syntax via `node --check`, local HTML/CSS/module references, gameplay markup hooks and honesty-copy checks, Pages readiness, workflow contents, relative base config and a basic secret-pattern scan (342 checks in Phase 1).
 - Unit tests run with `node --test` across `quality`, `noise` and `gameplay` suites (48 tests).

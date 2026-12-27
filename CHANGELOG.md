@@ -27,6 +27,7 @@ Planned Phase 2 work: two-domain ground-to-orbit vertical slice. See `ROADMAP.md
 - **Effects and performance helpers** (`Effects.js`): pooled particles, tracers, rings, shield bubble and muzzle/explosion flashes; distance-scaled drone visuals; geometry/material sharing; disposal on teardown; fixed 1/60 s simulation step with clamped frame delta; hidden-tab pause.
 - **Tests and validation:** `tests/gameplay.test.mjs` (35 tests covering collision helpers, player resources/shield/energy/shockwave, movement/jump/dodge/bounds, drone state machine/telegraph/LOS/cooldown/hit-id handling, mission waves/score/checkpoints, settings/save persistence, option parsing); extended `tools/validate.mjs` (342 checks including gameplay markup hooks and copy checks); `package.json` test script and version `0.2.0`.
 - **Evidence:** 32 real browser captures in `reports/phase-1/` and verified results recorded in `STATUS.md` and `TESTING.md`.
+- **Deployment:** live at <https://arnav27-22.github.io/incursion-2227/> — Phase 1 commit `257d3a1` and touch-telemetry fix `da2f1ed` verified with green read-only `Validation` runs (`52137506618`, `52138121866`), `built` Pages deployments and live headless desktop, Canvas 2D gate and touch smoke checks (0 console/page errors).
 
 ### Changed
 
@@ -44,6 +45,7 @@ Planned Phase 2 work: two-domain ground-to-orbit vertical slice. See `ROADMAP.md
 - Pressing `Escape` to resume from pause no longer immediately re-pauses: `PreviewUI` resumes from pause when no panel is open and `Input._onKeyDown` ignores events already handled (`event.defaultPrevented`).
 - Audio context creation is deferred until a real user gesture (`navigator.userActivation` when available), removing the autoplay warning at page load while still unlocking `running` on the first click.
 - Menu panels were tightened and the modal widened so Settings, Controls, Mission Intel and Credits all fit inside a 1440×900 viewport without page scroll; sequential menu numbering no longer leaves a gap when `CONTINUE` is hidden; debug telemetry no longer overlaps the weapon HUD and is hidden on touch layouts.
+- The `?debug=stats` telemetry dock is now hidden on touch layouts alongside the HUD debug readout (`da2f1ed`); live post-deploy smoke on `257d3a1` caught the dock still rendering on touch before this fix.
 
 ### Not included
 

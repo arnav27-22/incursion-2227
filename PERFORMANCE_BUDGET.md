@@ -132,8 +132,8 @@ No web fonts, images or audio are downloaded by the preview. The CSS/JS are same
 | Total `docs/` static payload | 50 files, ~1.21 MB | includes vendored Three.js; no runtime images/audio/fonts |
 | `node_modules/` installed footprint | 59.9 MB (17 packages) | unchanged from Phase 0; no new dependencies |
 | Vite production JS bundle (sanity build) | 765.64 kB | 198.28 kB gzip; mostly Three.js |
-| Vite production CSS | 49.54 kB | 10.79 kB gzip |
-| Vite production HTML | 33.63 kB | 7.66 kB gzip |
+| Vite production CSS | 49.57 kB | 10.80 kB gzip |
+| Vite production HTML | 33.63 kB | 7.67 kB gzip |
 | Evidence captures | 32 PNGs in `reports/phase-1/` | not loaded by the site; not deployed with `docs/` |
 
 No web fonts, images or audio are downloaded at runtime. Sound is synthesized at runtime with Web Audio; models and textures are generated at runtime in code.

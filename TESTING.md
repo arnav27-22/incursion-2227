@@ -10,9 +10,9 @@ All browser results below are **manual smoke evidence** from temporary headless-
 | --- | --- | --- |
 | Full gate | `npm run check` | **Passed** — exit 0; `validate` followed by `test`. |
 | Project validator | `npm run validate` | **Passed — 342 checks**, 0 failures. Covers required files, exact pins, syntax (`node --check`), relative local references, Phase 1 markup hooks and copy checks, Pages readiness and secret-pattern scan. |
-| Unit tests | `npm test` | **48 passed, 0 failed** — 35 gameplay tests + 9 quality tests + 4 noise tests; Node 24 built-in runner; ~1.8 s. |
-| Vite production sanity build | `npm run build` | **Passed** — 37 modules transformed in 1.14 s; JS 765.64 kB (gzip 198.28 kB), CSS 49.54 kB (gzip 10.79 kB), HTML 33.63 kB (gzip 7.66 kB), favicon 0.61 kB. Emits the expected >500 kB chunk-size advisory because Three.js is bundled into the sanity build. `dist/` is not deployed. |
-| GitHub Actions `Validation` | push to `main`, PR, manual | Workflow unchanged (read-only: `npm ci`, validate, tests, build). Phase 1 run result: **PENDING** — recorded in the follow-up docs commit after the push. |
+| Unit tests | `npm test` | **48 passed, 0 failed** — 35 gameplay tests + 9 quality tests + 4 noise tests; Node 24 built-in runner; ~1 s (0.9–1.1 s across runs). |
+| Vite production sanity build | `npm run build` | **Passed** (final run after the touch-telemetry fix) — 37 modules transformed in 0.91 s; JS 765.64 kB (gzip 198.28 kB), CSS 49.57 kB (gzip 10.80 kB), HTML 33.63 kB (gzip 7.67 kB), favicon 0.61 kB (gzip 0.36 kB). Emits the expected >500 kB chunk-size advisory because Three.js is bundled into the sanity build. `dist/` is not deployed. |
+| GitHub Actions `Validation` | push to `main`, PR, manual | Workflow unchanged (read-only: `npm ci`, validate, tests, build). **Passed** — run [`52137506618`](https://github.com/arnav27-22/incursion-2227/actions/runs/52137506618) for `257d3a1` and run [`52138121866`](https://github.com/arnav27-22/incursion-2227/actions/runs/52138121866) for `da2f1ed`, both `completed` / `success` (see section 7). |
 
 ### 1.1 Unit test coverage (48 tests)
 
@@ -54,6 +54,7 @@ Not unit-tested (covered only by browser smoke): DOM/UI classes (`PreviewUI`), `
 | Context loss & restore | 1024×640 / 1 | `?debug=stats&quality=low&adaptive=0` | Passed | 0 / 0 | None |
 | Resize while playing | 1440×900 → 1024×640 | `?debug=stats&quality=low&adaptive=0` | Passed | 0 / 0 | None |
 | Performance smoke | 1440×900 / 1 | `?debug=stats&quality=low\|medium\|high&adaptive=0`, plus adaptive at High | Measured (section 3) | 0 / 0 | None |
+| Live GitHub Pages smoke (post-deploy, `da2f1ed`) | 1440×900 / 1 desktop; 390×844 → 844×390 DPR 2 touch | `https://arnav27-22.github.io/incursion-2227/` with `?debug=stats&quality=low&adaptive=0`; fallback `?renderer=2d&debug=stats` | Passed (section 7.1) | 0 / 0 | None |
 
 ### 2.2 Desktop flow, mission results and persistence
 
@@ -105,7 +106,7 @@ Observed in the final desktop capture/flow run (screenshots `01`–`04`, `08`–
 
 ### 2.7 Mobile / touch (390×844 DPR 2 and 844×390 DPR 2, touch emulation)
 
-- `#app.is-touch` set; debug telemetry hidden on touch; no horizontal overflow in menu, play, pause or landscape menu; all panels fit.
+- `#app.is-touch` set; debug telemetry hidden on touch even when `?debug=stats` is present (both the HUD readout and the telemetry dock); no horizontal overflow in menu, play, pause or landscape menu; all panels fit.
 - Touch `PLAY GAME` starts the mission in touch mode (`touchMode:true`).
 - **Multi-touch:** joystick drag + FIRE hold + third-finger look drag at once → joystick `[0,-1]`, `fireHeld:true`, energy drained 100 → 64, camera yaw 3.142 → 2.931, player moved forward; releasing all pointers reset joystick to `[0,0]` and fire to false.
 - **Shield:** hold raises the shield (`raised:true`, energy draining 50 → 34.9); release lowers it.
@@ -182,7 +183,7 @@ All captures were taken from the final code with headless Chrome via the CDP dri
 | Escape to resume from pause immediately re-paused the game because both `PreviewUI` and `Input` handled the same key event. | `PreviewUI` now resumes from pause when no panel is open; `Input._onKeyDown` returns early when `event.defaultPrevented` is set. Verified with Esc pause → Esc resume → P pause → Resume button → Esc with Settings open → Esc resume. |
 | Audio context was constructed at load and Chrome logged an autoplay warning even though playback waited for a gesture. | `AudioEngine.unlock()` now defers creation until a real gesture (`navigator.userActivation.hasBeenActive` when available); verified no console warning at load and `state:"running"` after PLAY click. |
 | Menu panels overflowed the 1440×900 viewport and the hidden CONTINUE item left a gap in the sequential menu numbering. | Modal widened to 58rem, intel/settings spacing tightened, sequential numbering moved to CSS counters; all four panels now fit with zero page scroll. |
-| Debug telemetry overlapped the weapon HUD and appeared on touch layouts. | Readout moved up and hidden under `.app.is-touch`. |
+| Debug telemetry overlapped the weapon HUD and appeared on touch layouts. | Readout moved up and the HUD readout hidden under `.app.is-touch`. Live smoke on `257d3a1` then caught the `?debug=stats` telemetry dock still rendering on touch (`display: block` at 390×844); commit `da2f1ed` hides both `.telemetry` and `.debug-readout` under `.app.is-touch`. Re-verified locally and live on `da2f1ed`: `display: none` in touch portrait and landscape, `display: block` on desktop, no overflow or console errors. |
 | Copy said "seven drones" while the mission defines eight. | Index copy and results placeholder corrected to "eight drones" and `0 / 8`; validator copy checks added. |
 | In-app quality changes could be overridden by a stale `?quality=` URL option. | Explicit in-app choice clears the URL override; rebuild verified. |
 | Touch jump smoke sampled a single instant and missed the jump under uneven headless frame pacing. | Probe changed to poll for airborne state; subsequent runs observed peak 0.91 m. (Game code unchanged; a fresh-jump probe already confirmed correct jump physics.) |
@@ -203,11 +204,22 @@ All captures were taken from the final code with headless Chrome via the CDP dri
 
 Workflow: `.github/workflows/validation.yml` ("Validation"), unchanged from Phase 0: triggers on `push`/`pull_request` to `main` and `workflow_dispatch`; permissions `contents: read`; `ubuntu-latest`, timeout 8 minutes; checkout → Node 24 → `npm ci --no-audit --no-fund` → `npm run validate` → `npm test` → `npm run build`. It does not deploy.
 
-Phase 1 run result: **PENDING** — run ID and step results are recorded in the follow-up docs commit after the push. Note that CI runs on Linux and is case-sensitive, while local verification ran on Windows.
+Phase 1 run results (GitHub REST API, authenticated via Git Credential Manager; token never printed or stored):
+
+- **`257d3a1`** (`feat: implement first playable third-person combat mission`): run [`52137506618`](https://github.com/arnav27-22/incursion-2227/actions/runs/52137506618) — `completed` / `success` (created `2026-12-27T16:26:47Z`).
+- **`da2f1ed`** (`fix: hide debug telemetry dock on touch layouts`): run [`52138121866`](https://github.com/arnav27-22/incursion-2227/actions/runs/52138121866) — `completed` / `success` (created `2026-12-27T16:31:46Z`, updated `2026-12-27T16:32:06Z`). Job `Validate project` (`completed` / `success`): Set up job, Check out repository, Set up Node.js, Install pinned dependencies, Validate structure/syntax/local references, Run unit tests, Verify Vite production build, Post steps and Complete job all `success`.
+- Both runs retained read-only permissions. Note that CI runs on Ubuntu/Linux and is case-sensitive, while local verification ran on Windows.
 
 ## 7.1 Live GitHub Pages smoke verification
 
-**PENDING** — to be recorded for the Phase 1 commit after Pages reports `built`. The follow-up docs commit updates this section with the live URL checks (HTTP status, title, live desktop/touch smoke, console/overflow results).
+Verified on 2026-12-27 after Pages reported `built` for the pushed commits. Queries used the GitHub REST API for `arnav27-22/incursion-2227`; page and asset requests used cache-busting `?v=da2f1ed` query strings.
+
+- **Pages builds:** `built` for `257d3a1` at `2026-12-27T16:27:14Z` (created `16:26:46Z`, 28.5 s); `built` for `da2f1ed` at `2026-12-27T16:32:18Z` (created `16:31:45Z`, 33.6 s). Source `main` / `/docs`, `build_type: legacy`.
+- **Published files:** all 50 files tracked under `docs/` returned HTTP 200 from `https://arnav27-22.github.io/incursion-2227/`; the 37 non-empty files had the expected content types (HTML `text/html`, JS `application/javascript`, CSS `text/css`, SVG `image/svg+xml`, licence `text/plain`), and the 13 zero-byte files (`.nojekyll` and 12 `.gitkeep` placeholders) returned 200 as `application/octet-stream` with zero bytes as expected. No 404s. `index.html` = 33,729 bytes; `css/hud.css` = 25,867 bytes (includes the touch-telemetry fix); `vendor/three/three.module.min.js` = 758,415 bytes.
+- **Live desktop flow** (1440×900, `?debug=stats&quality=low&adaptive=0`): ready; menu shown on auto-selected **Low**, `PLAY GAME` enabled, `CONTINUE` hidden, telemetry dock visible, audio not yet unlocked; no horizontal overflow. Clicking `PLAY GAME` started *FIRST CONTACT*: screen `playing`, Wave 1, 2 drones alive, HP 100 / energy 100 / shield 50, HUD visible, audio `ready: true` / `state: "running"`. Real `W` key moved the player 4.48 m; real left-mouse hold spent 16 energy on rifle fire. `P` paused; `Escape` resumed to Wave 1 with 2 drones; `P` → Return to Menu showed `CONTINUE` with note "Wave 1 of 3 · checkpoint" and save `{version:1, completed:false, checkpoint:{waveIndex:0, health:100, energy:100, shield:50, elapsed:0, enemiesDefeated:0, defeatedScore:0}, bestScore:0, lastResult:null}`. Full page reload → ready → `CONTINUE` visible → clicking it resumed Wave 1 with 2 drones, HP 100. 0 console events, 0 page errors, no overflow in menu or gameplay.
+- **Live Canvas 2D gate** (`?renderer=2d&debug=stats`, 1440×900): fallback active; `PLAY GAME` had `is-unavailable` and `aria-disabled="true"`, `CONTINUE` hidden; note read "Canvas 2D compatibility mode requested by the renderer=2d option. The 3D mission requires a WebGL2-capable browser, so PLAY GAME is unavailable in this compatibility mode." Clicking `PLAY GAME` kept the menu and showed toast "FIRST CONTACT needs WebGL2. This browser is showing the Canvas 2D orbital compatibility backdrop only." No overflow, 0 console/page errors.
+- **Live touch flow** (390×844 DPR 2 → 844×390 DPR 2, touch emulation, `?debug=stats&quality=low&adaptive=0`): ready; menu on Low with `#app.is-touch`; telemetry dock `display: none`. A real touch tap on `PLAY GAME` started Wave 1 with 2 drones, `touchMode: true`, HUD and touch controls visible, telemetry `display: none`, audio `ready: true` / `state: "running"`. After rotating to 844×390: `is-touch` retained, touch controls visible, telemetry `display: none`. No horizontal overflow at either size; 0 console/page errors.
+- **Note:** the live mobile check on `257d3a1` is what caught the telemetry dock still showing on touch with `?debug=stats`; the results above are from the re-run on `da2f1ed` after the fix and its Pages rebuild. These live checks are headless-Chrome smoke tests with the same pointer-lock/fullscreen/visible-GPU limitations listed in section 6.
 
 ## 8. Manual test checklist for the next change
 
