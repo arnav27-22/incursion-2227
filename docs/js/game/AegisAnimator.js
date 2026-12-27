@@ -303,6 +303,13 @@ export class AegisAnimator {
     }
 
     // Brace the lower body during a dash, then extend the free palm on discharge.
+    if (state.crouched) {
+      t.pelvisY -= .29;
+      t.lThighX -= .92; t.rThighX -= .92;
+      t.lShinX += 1.65; t.rShinX += 1.65;
+      t.lFootX -= .73; t.rFootX -= .73;
+      t.chestX += .35;
+    }
     if (state.dodging) {
       t.pelvisY -= .13;
       t.chestX += .32;

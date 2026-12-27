@@ -1,3 +1,5 @@
+import { operations, beginObjective, objectiveReady, navigation } from './Operations.js';
+import { Arsenal, Gear, ARMS, clearLine } from './Arsenal.js';
 /**
  * INCURSION 2227 — "FIRST CONTACT" playable mission session.
  * Owns the 120 m district, AEGIS-7 avatar, third-person camera, wave logic,
@@ -72,6 +74,7 @@ export class GameSession {
     this._getSettings = typeof options.getSettings === 'function' ? options.getSettings : () => this.settings;
     this.reducedMotion = Boolean(options.reducedMotion);
     this.checkpoint = options.checkpoint || null;
+    this.chapter = this.checkpoint?.chapter ?? 0;
 
     this.onShoulderChange = options.onShoulderChange;
     this.onWaveStart = typeof options.onWaveStart === 'function' ? options.onWaveStart : () => {};
@@ -82,7 +85,7 @@ export class GameSession {
     this.onPlayerDamaged = typeof options.onPlayerDamaged === 'function' ? options.onPlayerDamaged : () => {};
 
     // ---- World ------------------------------------------------------------
-    this.city = new City(renderer, profile, { reducedMotion: this._isReducedMotion(), environment: options.environment });
+    this.city = new City(renderer, profile, { chapter:this.chapter, reducedMotion: this._isReducedMotion(), environment: options.environment });
     this.scene = this.city.scene;
     this.colliders = this.city.colliders;
 
@@ -100,6 +103,8 @@ export class GameSession {
     this.scene.add(this.playerModel.root);
     this.animator = new AegisAnimator(this.playerModel, { reducedMotion: this._isReducedMotion() });
     this._buildAvatarExtras();
+    this.arms = new Arsenal();
+    this.gear = new Gear(this);
 
     // ---- Camera -----------------------------------------------------------
     const baseFov = this._resolveBaseFov();
@@ -119,7 +124,7 @@ export class GameSession {
     // ---- State ------------------------------------------------------------
     this.player = new PlayerState();
     this.physics = createPlayerPhysicsState();
-    this.mission = new MissionState();
+    this.mission = new MissionState(operations(this.chapter));
     this.modelYaw = PLAYER_SPAWN.yaw;
     this.waveActive = false;
     this.waveCheckpoint = null;
@@ -275,6 +280,10 @@ export class GameSession {
   }
 
   _resetRun() {
+    this.playerModel.root.visible=true;
+    this.arms.reset();
+    this.gear.orb.visible = false;
+    this.restoring=true;
     this.mission.reset();
     this.player.reset();
     resetPlayerPhysics(this.physics, PLAYER_SPAWN);
@@ -337,7 +346,7 @@ export class GameSession {
   }
 
   _emitCheckpoint() {
-    this.waveCheckpoint = this.mission.makeCheckpoint(this.player.snapshot());
+    this.waveCheckpoint = {...this.mission.makeCheckpoint(this.player.snapshot()),chapter:this.chapter};
     this.onCheckpoint({ ...this.waveCheckpoint });
   }
 
@@ -348,7 +357,9 @@ export class GameSession {
     this.pending.jump = false;
     this.pending.dodge = false;
     this.pending.shockwave = false;
-    this.drones.spawnWave(wave);
+    if(this.chapter)beginObjective(this,this.restoring);
+    else this.drones.spawnWave(wave);
+    this.restoring=false;
     this._emitCheckpoint();
     const info = {
       index: wave.index,
@@ -508,6 +519,29 @@ export class GameSession {
     const intentZ = fwdZ * move.forward + rightZ * move.strafe;
     this.movingRecently = move.magnitude > 0.35;
 
+    const a=this.arms, p=this.physics;
+    a.update(dt, input?.fireHeld);
+    this.gear.update(this,dt);
+    this.interact=false;
+    if(p.grounded){a.airDash=false;a.boosted=false;}
+    if(input && alive && !this.pendingOutcome){
+      for(const key of input.actions){
+        if(key.startsWith('Digit')){a.select(Number(key.slice(-1))-1);this._emitSound('playSwitch');}
+        if(key==='Tab')a.wheel=!a.wheel;
+        if(key==='KeyT')this.interact=true;
+        if(key==='KeyC'){
+          a.crouched=!a.crouched;
+          if(p.grounded && playerSpeed(p)>5 && !p.dodgeCooldown){
+            p.dodgeTimer=.48; p.dodgeCooldown=1.15;p.vx*=1.32;p.vz*=1.32;
+          }
+        }
+        a.ability(key,this);
+      }
+      input.actions.clear();
+    }
+    if(a.crouched && move.sprint && !p.dodgeTimer)a.crouched=false;
+    if(this.pending.jump)a.crouched=false;
+    const mobility=(a.crouched ? .44 : 1)*(a.drive?1.24:1);
     const wantJump = this.pending.jump;
     const wantDodge = this.pending.dodge;
     const wantShock = this.pending.shockwave;
@@ -529,6 +563,14 @@ export class GameSession {
         dodgeX = Math.sin(this.modelYaw);
         dodgeZ = Math.cos(this.modelYaw);
       }
+      const dash=wantDodge && !p.dodgeCooldown && (p.grounded || !a.airDash) && this.player.consumeShotEnergy(14);
+      if(dash && !p.grounded){
+        a.airDash=true;
+        const l=Math.hypot(dodgeX,dodgeZ)||1;
+        p.vx=13*dodgeX/l;p.vz=13*dodgeZ/l;p.vy=Math.max(0,p.vy);
+        p.dodgeTimer=.22;p.dodgeCooldown=.85;p.invulnerableTimer=.24;p.dodgeCount++;
+        this._emitSound('playDodge');
+      }
       const wasGrounded = this.physics.grounded;
       const prevDodgeCount = this.physics.dodgeCount;
       stepPlayerPhysics(
@@ -538,7 +580,7 @@ export class GameSession {
           moveZ: intentZ,
           sprint: move.sprint && !aimHeld,
           jump: wantJump && this.pendingOutcome === null,
-          dodge: wantDodge && this.pendingOutcome === null,
+          dodge: dash && this.pendingOutcome === null,
           dodgeX,
           dodgeZ,
         },
@@ -547,7 +589,9 @@ export class GameSession {
           colliders: this.colliders,
           arenaHalf: ARENA_HALF,
           radius: PLAYER_RADIUS,
-          stats: PLAYER_STATS,
+          stats: mobility===1 ? PLAYER_STATS : {
+            walkSpeed:PLAYER_STATS.walkSpeed*mobility,sprintSpeed:PLAYER_STATS.sprintSpeed*mobility,
+          },
         },
       );
 
@@ -655,6 +699,7 @@ export class GameSession {
 
     // --- Drones and hostile projectiles ------------------------------------
     const dronesMayAct = this.pendingOutcome === null && alive;
+    this.drones.field=this.arms;
     this.drones.update(dt, this.visualTime, {
       x: this.physics.x,
       y: this.physics.y,
@@ -667,7 +712,7 @@ export class GameSession {
 
     // --- Wave progression --------------------------------------------------
     if (this.pendingOutcome === null && this.mission.isActive) {
-      if (this.waveActive && this.drones.aliveCount === 0) {
+      if (this.waveActive && (this.chapter ? objectiveReady(this) : this.drones.aliveCount === 0)) {
         const finishedWave = this.mission.wave;
         const info = this.mission.completeWave();
         this.waveActive = false;
@@ -679,7 +724,7 @@ export class GameSession {
           this.victoryTimer = VICTORY_DELAY;
           this.onWaveClear({ wave: finishedWave, victory: true });
         } else {
-          this.nextWaveTimer = WAVE_DELAY;
+          this.nextWaveTimer = this.chapter ? .24 : WAVE_DELAY;
           this.onWaveClear({ wave: finishedWave, victory: false });
         }
       } else if (!this.waveActive && this.nextWaveTimer > 0) {
@@ -765,11 +810,12 @@ export class GameSession {
   }
 
   _tryFire(aimHeld) {
-    if (!this.player.consumeShotEnergy(PLAYER_STATS.fireEnergyCost)) {
-      this.fireCooldown = 0.22;
+    const a=this.arms || new Arsenal();
+    if (!a.trigger(this.player)) {
+      this.fireCooldown = .04;
       return;
     }
-    this.fireCooldown = RIFLE.cooldown;
+    this.fireCooldown = ARMS[a.index].delay;
     this.fireFacingTimer = 0.7;
     this.recoil = Math.min(1.25, this.recoil + 0.72);
     this.shotSequence += 1;
@@ -803,7 +849,7 @@ export class GameSession {
       }
     }
 
-    if (!aimHeld && !aimAssist) {
+    if (!aimHeld && !aimAssist && a.index!==2) {
       // Deterministic pseudo-random hip-fire spread (no allocations).
       const spread = RIFLE.hipSpread;
       const ox2 = this._nextSpread() * 2 * spread;
@@ -836,19 +882,50 @@ export class GameSession {
       muzzle.x, muzzle.y, muzzle.z, dir.x, dir.y, dir.z, worldT,
     );
 
+    if(a.index===4){
+      for(const d of [...this.drones.drones]){
+        if(!d.alive)continue;
+        const dx=d.x-p.x,dz=d.z-p.z;
+        const distance=Math.hypot(dx,d.y-p.y-1.25,dz);
+        const facing=dx*this._camDir.x+dz*this._camDir.z;
+        if(distance>3.8 || facing<.24*distance || !clearLine({x:p.x,y:p.y+1.25,z:p.z},d,this.colliders))continue;
+        this.drones.damageDrone(d,a.combo===3?95:54,'blade-'+this.shotSequence);
+        this.effects.impactSparks(d.x,d.y,d.z,{enemy:true,count:9});
+        this._showHitMarker(!d.alive);
+      }
+      this._emitSound('playArc');return;
+    }
+    if(a.index===3){
+      if(this.gear.orb.visible){a.ammo++;return;}
+      const end=this._aimPoint.copy(muzzle).addScaledVector(dir,droneHit?.t ?? worldT);
+      this.gear.launch(this,end);
+      this._emitSound('playDodge');return;
+    }
     let endX;
     let endY;
     let endZ;
     let hitDrone = false;
     let destroyed = false;
 
-    if (droneHit && droneHit.t <= worldT) {
+    if (droneHit && droneHit.t <= worldT && (a.index!==1 || droneHit.t<=17)) {
       hitDrone = true;
       endX = droneHit.x;
       endY = droneHit.y;
       endZ = droneHit.z;
       const shotId = `shot-${this.shotSequence}`;
-      const result = this.drones.damageDrone(droneHit.drone, RIFLE.damage, shotId);
+      const primary=droneHit.drone;
+      if(a.index===1){
+        primary.stun=.72;
+        for(const other of [...this.drones.drones]){
+          if(!other.alive || other===primary || Math.hypot(primary.x-other.x,primary.y-other.y,primary.z-other.z)>8 ||
+            !clearLine(primary,other,this.colliders))continue;
+          other.stun=.72;
+          this.effects.spawnTracer(primary.x,primary.y,primary.z,other.x,other.y,other.z,{enemy:false});
+          this.drones.damageDrone(other,25,shotId);
+        }
+      }
+      const damage=ARMS[a.index].damage*(a.index===2 && primary.brain.hp<primary.spec.maxHp*.5 ? 1.6 : 1);
+      const result = this.drones.damageDrone(primary,damage,shotId,droneHit.component);
       destroyed = result.destroyed;
       this.effects.impactSparks(endX, endY, endZ, {
         enemy: true,
@@ -886,7 +963,7 @@ export class GameSession {
       endX, endY, endZ,
       { enemy: false },
     );
-    this._emitSound('playRifle');
+    this._emitSound(a.index===1?'playArc':a.index===2?'playBeam':'playRifle');
     if (hitDrone) this._emitSound('playHitConfirm');
     this._addShake(aimHeld ? 0.055 : 0.085);
   }
@@ -918,6 +995,12 @@ export class GameSession {
       case 'playerHit':
         this._handlePlayerHit(payload);
         break;
+      case 'stageBreak':
+        this._emitSound('playExplosion',true,payload.drone);
+        this.effects.explosion(payload.drone.x,payload.drone.y,payload.drone.z,{reinforced:true});
+        if(payload.phase===1)this.drones.spawnWave({support:true,index:3,enemies:[
+          {type:'scout',x:18,z:20},{type:'scout',x:-18,z:20}]});
+        break;
       case 'enemyAlert':
         this._emitSound('playDroneAlert', payload.drone);
         break;
@@ -938,7 +1021,11 @@ export class GameSession {
 
   _handlePlayerHit(payload) {
     if (!this.player.isAlive || !this.mission.isActive || this.pendingOutcome !== null) return;
+    const dx=payload.originX-this.physics.x,dz=payload.originZ-this.physics.z;
+    const rear=dx*this._camDir.x+dz*this._camDir.z < -.15*Math.hypot(dx,dz);
+    if(rear)this.player.setShield(false);
     const wasShielded = this.player.shieldRaised;
+    if(wasShielded && this.arms.index===4)payload.amount*=.5;
     const result = this.player.takeDamage(payload.amount);
 
     if (wasShielded && result.absorbed > 0) {
@@ -1023,6 +1110,7 @@ export class GameSession {
     const dist = Math.hypot(payload.x - this.physics.x, payload.z - this.physics.z);
     this._addShake(reinforced ? 0.5 : 0.34);
     void dist;
+    this.arms.meter=Math.min(100,this.arms.meter+25);
     const score = this.mission.recordKill(payload.type);
     this.onKill({ ...payload, score });
   }
@@ -1121,7 +1209,7 @@ export class GameSession {
     const sprintFactor = p.grounded ? clamp((playerSpeed(p) - 4.4) / (7.2 - 4.4), 0, 1) * 0.35 : 0;
     const dist = THREE.MathUtils.lerp(4.1 + sprintFactor, 2.62, this._aimBlend) + (this.input && this.input.touchMode ? 0.34 : 0);
     const shift = (0.62 + 0.12 * this._aimBlend) * (0.35 + offsetPref * 0.9) * this.shoulderBlend;
-    const height = 1.66 - 0.06 * this._aimBlend - this._landingDip;
+    const height = 1.66 - (this.arms.crouched ? .32 : 0) - 0.06 * this._aimBlend - this._landingDip;
     const cosP = Math.cos(this.camPitch);
     const sinP = Math.sin(this.camPitch);
     const rightX = Math.cos(this.camYaw);
@@ -1206,6 +1294,7 @@ export class GameSession {
 
   _updatePresentation(dt) {
     this.visualTime += dt;
+    this.gear.sync(this);
     this.city.update(dt, this.visualTime);
     this.effects.update(dt);
 
@@ -1230,6 +1319,7 @@ export class GameSession {
       localX,
       localZ,
       recoil: Math.min(1.2, this.recoil),
+      crouched:this.arms.crouched,
       dodging: p.dodgeTimer > 0,
       discharge: clamp(1 - (PLAYER_STATS.shockwaveCooldown - this.player.shockwaveCooldown) * 2.8, 0, 1),
       damage: clamp(this.player.lastDamageAmount / 26, 0, 1),
@@ -1240,6 +1330,7 @@ export class GameSession {
 
     this._updateCamera(dt);
     this._updateAimIndicator();
+    if(this.city.hangar?.boarding)this.city.hangar.camera(this);
 
     // Continuous drone hum follows the nearest hostile.
     if (this.audio) {
@@ -1273,8 +1364,15 @@ export class GameSession {
       objective = `Defend the research HQ · Clear ${wave.label.toLowerCase()}`;
       waveLabel = `${wave.label} / ${mission.waveCount} · ${wave.title.toUpperCase()}`;
     }
+    if(this.chapter && !this.pendingOutcome){
+      objective=navigation(this);
+      waveLabel=wave.title+' · '+mission.waveNumber+'/'+mission.waveCount;
+    }
     const cooldown = this.player.shockwaveCooldown;
     return {
+      boss:this.drones.drones.find(d=>d.type==="atlas")?.model.guardian,
+      chapter:this.chapter,weapon:this.arms.label,field:this.arms.fieldCd,drive:this.arms.drive,
+      meter:this.arms.meter,wheel:this.arms.wheel,
       health: this.player.health,
       maxHealth: PLAYER_STATS.maxHealth,
       energy: this.player.energy,
@@ -1341,6 +1439,7 @@ export class GameSession {
     this.effects.dispose();
 
     this.playerModel.root.removeFromParent();
+    this.gear.dispose();
     this.playerModel.dispose();
 
     this.city.dispose();

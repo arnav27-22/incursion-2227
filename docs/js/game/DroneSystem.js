@@ -1,3 +1,4 @@
+import { Walker } from './Walker.js';
 /**
  * INCURSION 2227 — hostile drone wave manager, steering and projectiles.
  * Combines the pure DroneBrain state machine with lightweight steering,
@@ -128,7 +129,8 @@ export class DroneSystem {
   clearAll() {
     for (const drone of this.drones) {
       this.group.remove(drone.model.group);
-      drone.model.coreMaterial.dispose();
+      drone.model.disposeParts?.();
+    drone.model.coreMaterial.dispose();
       drone.model.glowMaterial.dispose();
     }
     this.drones.length = 0;
@@ -141,16 +143,18 @@ export class DroneSystem {
 
   /** Spawns a complete wave from its mission definition. */
   spawnWave(wave) {
-    this.clearAll();
-    this._nextId = 1;
+    if(!wave.support){this.clearAll();this._nextId = 1;}
     for (const enemy of wave.enemies) {
       const id = `d${wave.index + 1}-${this._nextId++}`;
       const brain = new DroneBrain({ type: enemy.type, id, repositionDir: this._nextId % 2 === 0 ? 1 : -1 });
-      const model = new DroneModel(this.assets, enemy.type);
-      const altitude = Number(enemy.y) || 4.6;
+      const ground=['hunter','sentinel','titan','atlas'].includes(enemy.type);
+      const model = ground ? new Walker(enemy.type) : new DroneModel(this.assets, enemy.type);
+      if(enemy.type==='scout'){model.group.scale.setScalar(.69);model.radius*=.7;}
+      const altitude = Number(enemy.y) || (ground ? model.scale*1.17 : 4.6);
       const drone = {
         id,
         type: enemy.type,
+        fixed:enemy.fixed, ground,
         from: enemy.from || 'unknown',
         brain,
         spec: brain.spec,
@@ -190,6 +194,17 @@ export class DroneSystem {
     let bestT = maxDist;
     for (const drone of this.drones) {
       if (!drone.alive) continue;
+      if(drone.model.guardian){
+        drone.model.nodes.forEach((node,i)=>{
+          if(!drone.model.guardian.exposed(i))return;
+          const v=node.getWorldPosition(this._v2);
+          const t=raycastSphere(ox,oy,oz,dx,dy,dz,bestT,v.x,v.y,v.z,.86);
+          if(t!==null && t<bestT){
+            bestT=t;best={drone,component:i,t,x:ox+dx*t,y:oy+dy*t,z:oz+dz*t};
+          }
+        });
+        continue;
+      }
       const t = raycastSphere(ox, oy, oz, dx, dy, dz, bestT, drone.x, drone.y, drone.z, drone.model.radius * 1.08);
       if (t !== null && t >= 0 && t < bestT) {
         bestT = t;
@@ -230,9 +245,16 @@ export class DroneSystem {
   }
 
   /** Applies one damage instance with duplicate-hit protection. */
-  damageDrone(drone, amount, hitId = null) {
+  damageDrone(drone, amount, hitId = null, component = null) {
     if (!drone || !drone.alive) {
       return { applied: false, destroyed: false, damage: 0, hp: 0 };
+    }
+    const boss=drone.model.guardian;
+    if(boss){
+      if(drone.brain.processedHits.has(String(hitId)))return {applied:false,destroyed:false};
+      const phase=boss.phase;
+      amount=boss.hit(component,amount);
+      if(boss.phase!==phase)this._emit('stageBreak',{drone,phase:boss.phase});
     }
     const result = drone.brain.takeDamage(amount, hitId);
     if (result.applied) {
@@ -284,6 +306,7 @@ export class DroneSystem {
     if (!drone.alive) return;
     drone.alive = false;
     this.group.remove(drone.model.group);
+    drone.model.disposeParts?.();
     drone.model.coreMaterial.dispose();
     drone.model.glowMaterial.dispose();
     const index = this.drones.indexOf(drone);
@@ -378,7 +401,7 @@ export class DroneSystem {
     for (let pass = 0; pass < 2; pass += 1) {
       for (const box of this.colliders) {
         // Drones hover above low cover; only tall volumes deflect flight.
-        if ((box.maxY ?? 6) < drone.y - 0.45) continue;
+        if ((box.minY||0)>drone.y+drone.radius || (box.maxY ?? 6) < drone.y - 0.45) continue;
         const hit = resolveCircleAabb(drone, drone.radius, box);
         if (hit) collided = true;
       }
@@ -438,9 +461,13 @@ export class DroneSystem {
       const hasLOS = this._hasLineOfSight(drone.x, drone.y, drone.z, player.x, chestY, player.z);
       drone.hasLOS = hasLOS;
 
+      const field=this.field;
+      const slow=field?.gravity>0 && Math.hypot(drone.x-field.x,drone.z-field.z)<9;
+      drone.stun=Math.max(0,(drone.stun||0)-step);
+      const rate=drone.stun?0:slow?.22:1;
       const brain = drone.brain;
       const previousState = brain.state;
-      const action = brain.update(step, {
+      const action = brain.update(step*rate, {
         distance,
         hasLineOfSight: hasLOS,
         playerAlive: player.alive !== false,
@@ -533,7 +560,23 @@ export class DroneSystem {
           break;
       }
 
-      this._moveDrone(drone, vx, vz, step);
+      if(drone.type==='scout' && state==='approach'){
+        vx+=tangentX*4*brain.repositionDir; vz+=tangentZ*4*brain.repositionDir;
+      }
+      if(drone.type==='sentinel' && state==='reposition'){
+        let best=16;
+        for(const box of this.colliders){
+          if(box.label!=='vault')continue;
+          const x=(box.minX+box.maxX)/2-drone.x-dirX*1.6;
+          const z=(box.minZ+box.maxZ)/2-drone.z-dirZ*1.6;
+          const len=Math.hypot(x,z);
+          if(len<best){best=len;vx=x;vz=z;}
+        }
+      }
+      if(drone.type==='hunter' && state==='attack'){
+        vx=dirX*10;vz=dirZ*10;
+      }
+      if(!drone.fixed)this._moveDrone(drone,vx*rate,vz*rate,step);
 
       // Stuck detection: if a moving state isn't making progress, flip detour
       // and force a reposition so no drone can remain jammed indefinitely.
@@ -581,14 +624,14 @@ export class DroneSystem {
       drone.tiltX += (tiltTargetX - drone.tiltX) * tiltBlend;
 
       // Keep altitude stable; reinforced unit hovers a little higher.
-      const altitudeTarget = drone.baseY + (state === 'telegraph' ? 0.25 : 0) + (state === 'detect' ? 0.35 : 0);
+      const altitudeTarget = drone.ground ? drone.baseY+(state==='attack' && drone.type==='hunter' ? .9 : 0) : drone.baseY + (state === 'telegraph' ? 0.25 : 0) + (state === 'detect' ? 0.35 : 0);
       drone.y += (altitudeTarget - drone.y) * (1 - Math.exp(-step * 3.5));
 
       // Sync model transform and visuals.
       drone.model.group.position.set(drone.x, drone.y, drone.z);
       drone.model.group.rotation.y = drone.yaw;
       const telegraph = brain.telegraphProgress;
-      drone.model.update(step, elapsed, {
+      if(distance<36 || state==='telegraph' || Math.floor(elapsed*60)%3===0)drone.model.update(step, elapsed, {
         name: state,
         pitch: Math.atan2(-dy3, horizontalDistance),
         critical: brain.hp <= spec.maxHp * 0.4,
@@ -615,7 +658,9 @@ export class DroneSystem {
       }
 
       if (action === 'fire' && player.alive !== false && hasLOS) {
-        this._spawnProjectile(drone, player);
+        if(drone.type==='hunter'){
+          if(distance<5)this._emit('playerHit',{x:player.x,y:chestY,z:player.z,amount:spec.attackDamage,originX:drone.x,originZ:drone.z});
+        }else this._spawnProjectile(drone, player);
       } else if (action === 'fire' && !hasLOS) {
         // Safety net: never fire through solid geometry even if LOS was lost
         // on the exact transition frame. Brain has already moved to attack.

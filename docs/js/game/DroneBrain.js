@@ -17,7 +17,16 @@ export const DRONE_STATES = Object.freeze([
   'destroyed',
 ]);
 
+function unit(label,maxHp,speed,preferredRange,attackDamage,attackCooldown,telegraphDuration,score){
+  return Object.freeze({label,maxHp,speed,preferredRange,attackDamage,attackCooldown,telegraphDuration,
+    aimDuration:.38,projectileSpeed:23,projectileRadius:.32,score});
+}
 export const DRONE_SPECS = Object.freeze({
+  atlas:unit('ATLAS-9',390,1.8,22,20,2.2,1.25,900),
+  scout:unit('Scout',38,7,12,7,2,.7,75),
+  sentinel:unit('Sentinel',94,3.4,16,14,2,.9,145),
+  hunter:unit('Hunter',62,6.2,4,15,2,.78,125),
+  titan:unit('Titan',245,2.3,14,22,2.8,1.15,380),
   basic: Object.freeze({
     label: 'Incursion Drone',
     maxHp: 60,

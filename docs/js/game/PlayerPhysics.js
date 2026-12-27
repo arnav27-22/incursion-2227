@@ -149,7 +149,8 @@ export function stepPlayerPhysics(state, input, dt, options = {}) {
   for (let pass = 0; pass < 2; pass += 1) {
     for (const box of colliders) {
       // Ignore low kerbs/props that player can step over (height <= 0.35 m).
-      if ((box.maxY ?? 6) <= 0.35) continue;
+      if (box.label === "vault" && state.y >= box.maxY - .12) continue;
+      if ((box.minY ?? 0) > state.y + 1.94 || (box.maxY ?? 6) <= 0.35) continue;
       const hit = resolveCircleAabb(state, radius, box);
       if (!hit) continue;
       state.hitWall = true;

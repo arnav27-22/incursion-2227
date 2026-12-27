@@ -7,7 +7,7 @@
  */
 
 const GAME_KEYS = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD',
+  'Digit1','Digit2','Digit3','Digit4','Digit5','KeyG','KeyV','KeyB','KeyC','KeyT','KeyZ','KeyH','KeyL','KeyM','KeyN','Tab','Enter','KeyW', 'KeyA', 'KeyS', 'KeyD',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'ShiftLeft', 'ShiftRight',
   'Space', 'KeyQ', 'KeyE', 'KeyF', 'KeyR', 'KeyX',
@@ -30,6 +30,7 @@ export class Input {
     this.touchMode = false;
     this.pointerLocked = false;
 
+    this.actions = new Set();
     this.keys = new Set();
     this.jumpQueued = false;
     this.dodgeQueued = false;
@@ -229,6 +230,7 @@ export class Input {
 
   /** Clears every held key, mouse and touch input (not camera orientation). */
   resetHeld() {
+    this.actions.clear();
     this.keys.clear();
     this.mouseFire = false;
     this.mouseAim = false;
@@ -311,6 +313,7 @@ export class Input {
     event.preventDefault();
     this.keys.add(code);
     if (event.repeat) return;
+    this.actions.add(code);
     if (code === 'Space') this.jumpQueued = true;
     if (code === 'KeyF') this.dodgeQueued = true;
     if (code === 'KeyQ') this.shockQueued = true;

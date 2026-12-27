@@ -24,3 +24,58 @@ test('each checkpoint round-trips, replays never stack score',()=>{
   assert.ok(save.completed);
   assert.equal(progress(save).unlocked,4);
 });
+
+import { Arsenal } from '../docs/js/game/Arsenal.js';
+import { PlayerState } from '../docs/js/game/PlayerState.js';
+import { Guardian } from '../docs/js/game/Guardian.js';
+import { operations } from '../docs/js/game/Operations.js';
+import { DroneSystem } from '../docs/js/game/DroneSystem.js';
+import { Stratos } from '../docs/js/game/Stratos.js';
+import { Hangar } from '../docs/js/game/Hangar.js';
+import * as T from '../docs/vendor/three/three.module.min.js';
+
+test('heat, beam charge, nova magazine and one airborne boost',()=>{
+  const a=new Arsenal(), player=new PlayerState();
+  a.select(2); assert.ok(!a.trigger(player));
+  a.update(.55,true);assert.ok(a.trigger(player));
+  a.select(3);for(let i=0;i<5;i++){a.update(1,false);assert.ok(a.trigger(player));}
+  assert.ok(!a.trigger(player));
+  const g={player,physics:{},_emitSound(){}};
+  const energy=player.energy;
+  a.ability('KeyB',g);a.ability('KeyB',g);
+  assert.equal(energy-player.energy,22);
+  a.ability('KeyG',g);assert.equal(a.fieldCd,12);
+});
+test('ATLAS exposes only current parts and caps damage at each break',()=>{
+  const b=new Guardian();
+  assert.equal(b.hit(4,500),0);
+  for(let i=0;i<5;i++){assert.equal(b.phase,Math.floor(i/2));b.hit(i,500);}
+  assert.equal(b.remaining,0);
+});
+test('load each encounter, advance AI, release previous group',()=>{
+  const ds=new DroneSystem();
+  for(let i=0;i<4;i++){
+    const list=operations(i);
+    assert.equal(list.length,LIMITS[i]);
+    for(const w of list){
+      ds.spawnWave(w);assert.equal(ds.aliveCount,w.enemies.length);
+      for(let j=0;j<80;j++)ds.update(1/60,j/60,{x:0,y:0,z:0,alive:true});
+      ds.clearAll();assert.equal(ds.aliveCount,0);
+    }
+  }
+  ds.dispose();
+});
+test('hangar door collision and skippable pilot entry',()=>{
+  const scene=new T.Scene();
+  const city={scene,root:scene,materials:{},profile:{tier:'low'},_mesh(parent,g,m,x,y,z){
+    const o=new T.Mesh(g,m);parent.add(o);return o;
+  },addCollider(){return {};}};
+  const hangar=new Hangar(city);
+  const game={camera:new T.PerspectiveCamera(),_emitSound(){}};
+  hangar.activate(4,game);hangar.update(2);
+  assert.ok(hangar.block.minY>3);
+  hangar.activate(5,game);hangar.update(1);assert.ok(hangar.busy);
+  hangar.skip=true;hangar.update(.01);assert.ok(!hangar.busy);
+  assert.equal(hangar.plane.canopy.rotation.x,0*-1);
+  hangar.plane.dispose();
+});

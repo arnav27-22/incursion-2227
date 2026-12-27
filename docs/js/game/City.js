@@ -1,3 +1,4 @@
+import { buildSector } from './Sectors.js';
 /**
  * INCURSION 2227 — bounded 120 m × 120 m futuristic research district.
  * Procedural canvas facade/ground textures, shared materials, instanced
@@ -520,13 +521,14 @@ export class City {
    * @param {object} profile quality profile
    * @param {{ reducedMotion?: boolean }} options
    */
-  constructor(renderer, profile, { reducedMotion = false, environment } = {}) {
+  constructor(renderer, profile, { reducedMotion = false, chapter = 0, environment } = {}) {
     this.renderer = renderer;
     this.profile = profile;
     this.reducedMotion = Boolean(reducedMotion);
     this.colliders = [];
     this.spinners = [];
     this.beacons = [];
+    this.energyPylons = [];
     this.root = new THREE.Group();
     this.root.name = 'City';
     this.scene = new THREE.Scene();
@@ -545,13 +547,16 @@ export class City {
     this.sky = buildSkyAndLights(this.scene, profile);
     this._buildTexturesAndMaterials();
     this._buildGround();
-    this._buildHq();
+    if (!chapter) this._buildHq();
     this._buildBuildings();
     this._buildDistantSkyline();
-    this._buildStreetFurniture();
-    this._buildCoverAndVehicles();
-    this._buildEnergyInstallations();
-    this._landscape();
+    if (chapter) buildSector(this, chapter);
+    else {
+      this._buildStreetFurniture();
+      this._buildCoverAndVehicles();
+      this._buildEnergyInstallations();
+      this._landscape();
+    }
     this._batchDistrict();
   }
 
@@ -1340,6 +1345,7 @@ export class City {
         plume.scale.setScalar((8+24*t)*Math.sin(Math.PI*t));
       }
     }
+    this.weather?.(step, elapsed);
     this.sky.update(elapsed * motion);
   }
 

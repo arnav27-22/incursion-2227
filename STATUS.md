@@ -8,6 +8,20 @@ Approved for local review. Extend FIRST CONTACT through BLACKOUT, FALLEN DISTRIC
 
 - 2B.2 Added v1-compatible campaign records, validated objective indices, per-mission personal bests and sequential unlocks. Previous victories unlock Blackout.
 
+- 2B.3 Added one-sector-at-a-time market, transformer yard, broken elevated road with lower gallery, and runway geometry using shared materials and quadrant batching.
+
+- 2B.4 Added five weapon mechanisms, heat and ammunition, field and overdrive resources, guard direction, movement actions and rig poses. Browser controls and balancing remain to verify.
+
+- 2B.5 Added scout flanking, sentinel cover steering, hunter rushes and heavy ground units with collision and line-of-sight checks.
+
+- 2B.6 Scripted three relay defences, two ambushes, the maintenance rescue and exits. Retry restores the previous terminal approach and entering a new encounter refills ammunition.
+
+- 2B.7 ATLAS-9 has ray-tested armour, generators and core. Breaking both armour nodes calls two support scouts. Damage to closed components is rejected.
+
+- 2B.8 Added battery interlocks, power, guardian, blast-door controls and boarding states with collision and skip support.
+
+- 2B.9 Built the STRATOS-X1 lofted airframe, panelled wings, cockpit, movable canopy, retractable gear, nozzles and flight surfaces.
+
 ## Phase 2A · 0.3.0 review branch
 
 **Final local checks passed.** 371 validator checks, 56 Node tests and a successful Vite production build. Vite warned about the 834.72 kB minified JavaScript chunk (220.70 kB gzip). Pages still serves docs directly. The static subpath test recorded 54.0 / 49.0 / 28.67 average headless FPS at Low / Medium / High. Focused visible Low averaged 49.95 FPS. See PERFORMANCE_BUDGET.md for frame-time spikes and measurement limits.
