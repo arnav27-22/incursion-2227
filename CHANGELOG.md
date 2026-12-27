@@ -6,7 +6,49 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-Planned Phase 1 work: playable third-person combat vertical slice. See `ROADMAP.md`. No unreleased gameplay code exists yet.
+Planned Phase 2 work: two-domain ground-to-orbit vertical slice. See `ROADMAP.md`. No unreleased code exists yet.
+
+## [0.2.0] — 2026-12-27 — Phase 1: First playable 3D combat mission
+
+### Added
+
+- **Menu and app state machine:** `App.js` now manages `boot → menu → playing ↔ paused → result`, plus the development-only `character` viewer and `error`. The main menu is staged over the existing procedural orbital backdrop and offers functional `PLAY GAME`, `CONTINUE` (shown only for a valid unfinished checkpoint), `SETTINGS`, `CONTROLS`, `MISSION INTEL` and `CREDITS` panels with keyboard focus handling and Escape-to-close.
+- **Mission `FIRST CONTACT`** (`Mission.js`, `GameSession.js`): three waves — 2 basic drones, 3 basic drones from south/east/west, then 1 reinforced + 2 basic (8 total) — with calculated score `drone score + round(health × 5) + max(0, 300 − floor(seconds)) × 2`, wave banners, checkpoints at each wave start, victory, defeat, one-click Retry Checkpoint, Replay Mission and Return to Menu.
+- **Third-person AEGIS-7 controller** (`PlayerPhysics.js`, `PlayerState.js`, `GameSession.js`): Health 100, Energy 100, Shield capacity 50; camera-relative movement (walk 4.4 m/s, sprint 7.2 m/s), jump, dodge with brief invulnerability, XZ circle-vs-box collisions against a collision map separate from the visuals, camera boom collision avoidance, recenter (`R`), aim zoom (FOV 64 → 46) and reduced camera shake.
+- **Combat:** VK-7 pulse rifle (hitscan, 20 damage, 0.16 s cooldown, 72 m range, 4 energy per shot, spread, muzzle flash, pooled tracers/impacts, recoil, hit marker); energy shield on hold (`E`, absorbs damage first, drains 9 energy/s plus 0.3 energy per point absorbed, regenerates 14/s after 2.8 s); radial shockwave (`Q`, 25 energy, 6 s cooldown, 7.2 m radius, 45 damage). Damage is applied once per hit id.
+- **Incursion Drone enemy** (`DroneBrain.js`, `DroneModel.js`, `DroneSystem.js`): one detailed procedural archetype with dark armour, crimson core, mechanical wings, rotating sensor ring and twin emitters; basic (60 HP, 12 damage, 0.8 s telegraph, 100 score) and reinforced (160 HP, 18 damage, 1.0 s telegraph, 250 score) specs; states `Patrol`, `Detect`, `Approach`, `Aim`, `Telegraph`, `Attack`, `Reposition`, `Damaged`, `Destroyed`; raycast line-of-sight, pooled projectiles, abort-on-LOS-loss, cooldowns, destruction feedback. No navigation library.
+- **Bounded 120 m × 120 m futuristic district** (`City.js`): fictional OpenAI research HQ with an on-building non-affiliation notice, skyscrapers, roads, sidewalks, crosswalks, streetlights, barriers, parked vehicles, rooftop equipment, antennas, gates, energy installations, skyline, haze and sunlight; procedural canvas textures, shared materials, instanced street furniture and separate collision footprints.
+- **Procedural AEGIS-7 exo-frame** (`AegisModel.js`, `AegisAnimator.js`): original Three.js geometry following the creator-supplied `references/Incursion-Suit.png` — worn ivory ceramic plates, carbon-black undersuit, copper-orange visor, orange diagonal markings, cyan helmet/jetpack strips, layered armour, utility belt and twin rear thrusters. 22 named groups (`Root`, `Pelvis`, `Spine`, `Chest`, `Neck`, `Helmet`, `Left/RightShoulder`, `Left/RightUpperArm`, `Left/RightForearm`, `Left/RightHand`, `Left/RightThigh`, `Left/RightShin`, `Left/RightFoot`, `Jetpack`, `Weapon`), 138 meshes, 3,860 triangles as measured in the viewer. Procedural poses cover idle, walk, run, sprint, strafe, jump, land, dodge, aim, recoil, damage, shield and defeat.
+- **Development-only character viewer** (`CharacterViewer.js`, `?debug=character`): front, rear, left, right and 360° orbit views; idle, walk, run (shown as Sprint), aim, shield, jump and defeat poses; returns to the menu on exit. Unavailable in Canvas 2D mode with an explicit notice.
+- **HUD** (`index.html`, `PreviewUI.js`, `hud.css`): Health/Shield/Energy bars, objective and wave line, hostiles remaining, mission clock, crosshair with aiming/hit state, shockwave cooldown, Pause button, directional damage indicators, contextual hints, wave banner; debug telemetry only with `?debug=stats` or `?debug=1`.
+- **Settings and save** (`Settings.js`): versioned keys `incursion2227.settings.v1` and `incursion2227.save.v1`; graphics quality, master/SFX volume, look sensitivity, camera shake, reduced motion, touch aim assist and fullscreen; sanitising, corruption/unavailable-storage handling and visible warning copy.
+- **Input** (`Input.js`): keyboard + mouse with pointer lock when available and drag-look fallback, right-mouse aim, `P`/`Esc` pause handling that ignores already-handled key events, full-screen-safe keyboard state reset on blur; touch mode with left joystick (dead zone, edge sprint), right-side look drag, Fire/Jump/Shield/Shockwave/Pause buttons, multi-pointer tracking and `pointercancel` handling.
+- **Audio** (`AudioEngine.js`): original runtime Web Audio synthesis (oscillators and filtered noise — no sampled assets) for rifle, enemy rifle, impacts, hit confirmation, jump, dodge, shield on/hit/break, shockwave, player hit, explosions, low health, drone alert/hum, wave start, victory, defeat and UI/menu cues; master/SFX buses; paused mute; lazy unlock on the first real user gesture with a `navigator.userActivation` guard so no autoplay warning is logged at load.
+- **Effects and performance helpers** (`Effects.js`): pooled particles, tracers, rings, shield bubble and muzzle/explosion flashes; distance-scaled drone visuals; geometry/material sharing; disposal on teardown; fixed 1/60 s simulation step with clamped frame delta; hidden-tab pause.
+- **Tests and validation:** `tests/gameplay.test.mjs` (35 tests covering collision helpers, player resources/shield/energy/shockwave, movement/jump/dodge/bounds, drone state machine/telegraph/LOS/cooldown/hit-id handling, mission waves/score/checkpoints, settings/save persistence, option parsing); extended `tools/validate.mjs` (342 checks including gameplay markup hooks and copy checks); `package.json` test script and version `0.2.0`.
+- **Evidence:** 32 real browser captures in `reports/phase-1/` and verified results recorded in `STATUS.md` and `TESTING.md`.
+
+### Changed
+
+- `docs/index.html` and all four stylesheets were rebuilt around the Phase 1 screens (menu, HUD, panels, overlays, touch controls) while preserving the Phase 0 palette tokens and the Canvas 2D fallback markup.
+- `Capabilities.js` now parses `?debug=character`, `?debug=stats` and `?debug=1`; `PreviewUI.js` is the single DOM controller for menu, HUD, panels, pause, results, toasts and debug readout; `App.js` owns renderer rebuilds on quality changes and exposes `window.__INCURSION_DEBUG__` in debug modes.
+- An explicit in-app quality choice supersedes a `?quality=` URL override; changing quality mid-mission rebuilds the renderer and restarts the current wave from its checkpoint, as the Settings panel states.
+- `DevScene.js` gained a `setReducedMotion` setter used by the menu backdrop.
+- Canvas 2D fallback now gates gameplay honestly: `PLAY GAME` is marked unavailable and explains that 3D gameplay requires WebGL2, and `CONTINUE` is hidden.
+- Mission clock, wave banners and result copy were corrected to the real enemy total ("eight drones", `0 / 8`).
+- `tests` script now runs `tests/gameplay.test.mjs` alongside the Phase 0 suites; `package.json` and `package-lock.json` version bumped to `0.2.0`.
+- Documentation set revised for Phase 1 (no new runtime or dev dependencies were added).
+
+### Fixed
+
+- Pressing `Escape` to resume from pause no longer immediately re-pauses: `PreviewUI` resumes from pause when no panel is open and `Input._onKeyDown` ignores events already handled (`event.defaultPrevented`).
+- Audio context creation is deferred until a real user gesture (`navigator.userActivation` when available), removing the autoplay warning at page load while still unlocking `running` on the first click.
+- Menu panels were tightened and the modal widened so Settings, Controls, Mission Intel and Credits all fit inside a 1440×900 viewport without page scroll; sequential menu numbering no longer leaves a gap when `CONTINUE` is hidden; debug telemetry no longer overlaps the weapon HUD and is hidden on touch layouts.
+
+### Not included
+
+- No campaign missions, orbital combat, melee/blade combat, abilities beyond the energy shield and shockwave, gamepad support, key remapping, GLB/glTF asset loading, recorded/imported audio, final AEGIS-7 art, additional enemy types, backend, multiplayer, progression economy, competition submission or submission automation.
+- `references/Incursion-Suit.png` is a creator-supplied reference kept untracked and undeployed; no production art from it was copied.
 
 ## [0.1.0] — 2026-12-27 — Phase 0: Foundation preview
 
@@ -45,5 +87,6 @@ Planned Phase 1 work: playable third-person combat vertical slice. See `ROADMAP.
 
 - No campaign gameplay, player controller, combat, enemies, missions, narrative scenes, character model, audio, save system, menus with game actions, competition build or competition submission. This is a foundation preview only.
 
-[Unreleased]: https://github.com/arnav27-22/incursion-2227/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/arnav27-22/incursion-2227/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/arnav27-22/incursion-2227/releases/tag/v0.2.0
 [0.1.0]: https://github.com/arnav27-22/incursion-2227/releases/tag/v0.1.0

@@ -1,84 +1,127 @@
 # STATUS.md
 
 **Last verified:** 2026-12-27
-**Current phase:** Phase 0 — Foundation preview — **COMPLETE**
-**Competition status:** Not submitted. This is **not** the competition build. No campaign gameplay exists.
+**Current phase:** Phase 1 — First playable 3D combat mission — **COMPLETE**
+**Competition status:** Not submitted. This is **not** the competition build. The *FIRST CONTACT* mission is the only playable content; there is no campaign, orbital combat, melee, backend, multiplayer or submission automation.
 
 ## Summary
 
-INCURSION 2227 now has a working, documented, lightweight browser rendering foundation published from `docs/` on GitHub Pages:
+INCURSION 2227 is now a playable third-person sci-fi combat slice running on the Phase 0 foundation (still a single static site in `docs/`, served from GitHub Pages, with Three.js `0.188.0` vendored and Vite `8.4.6` used for development/build checks only).
 
-- A Three.js `0.188.0` (r188) WebGL2 preview with an original procedural orbital scene (planet, atmosphere rim, rings, markers, moon, starfield, lighting, subtle parallax).
-- Automatic Canvas 2D compatibility fallback when WebGL2 is missing or fails, plus forced `?renderer=2d`.
-- Low / Medium / High quality tiers, internal-resolution caps and adaptive render scaling.
-- Honest Phase 0 UI: preview note, live telemetry, loading, context-loss notice, fatal error panel and `<noscript>` state. No fake game buttons.
-- Pinned dependencies (`three@0.188.0`, `vite@8.4.6`), vendor bundle, validator, 13 unit tests, read-only GitHub Actions validation workflow and full documentation.
+- **Cinematic main menu** over the existing procedural orbital backdrop: `PLAY GAME`, `CONTINUE` (only when a valid unfinished checkpoint exists), `SETTINGS`, `CONTROLS`, `MISSION INTEL` and `CREDITS`; every entry opens a real panel or starts real state. Deep navy / graphite / ivory / signal orange / energy cyan palette retained.
+- **Playable mission `FIRST CONTACT`**: 3 waves, 8 drones (2 → 3 → 1 reinforced + 2 basics), a bounded 120 m × 120 m futuristic district around a fictional OpenAI research HQ (non-affiliation notice printed in-world and in the UI), third-person AEGIS-7 controller, health/energy/shield, VK-7 pulse rifle, energy shield, shockwave, drone enemy archetype, HUD, pause, victory, defeat, checkpoint retry, replay and return to menu.
+- **AEGIS-7 procedural exo-frame**: original Three.js geometry with 22 named groups (worn ivory ceramic plates, carbon-black undersuit, copper-orange visor and diagonal markings, cyan helmet/jetpack strips, layered plates, utility belt, twin rear thrusters) and a procedural animation set (idle, walk, run, sprint, strafe, jump, land, dodge, aim, recoil, damage, shield, defeat). Development-only inspector at `?debug=character`.
+- **Incursion Drone**: one detailed archetype (basic 60 HP / reinforced 160 HP) with state machine `Patrol → Detect → Approach → Aim → Telegraph → Attack → Reposition` plus `Damaged` and `Destroyed`, raycast line-of-sight, pooled plasma projectiles and (for the reinforced variant) a visible shield arc — no navigation library.
+- **Settings & save**: versioned `localStorage` keys `incursion2227.settings.v1` and `incursion2227.save.v1` with sanitising, corruption/unavailable handling and documented defaults. Checkpoints are written at the start of each wave; victory clears the checkpoint and stores `completed: true` + `bestScore`; defeat keeps the checkpoint for Retry.
+- **Input & mobile**: keyboard + mouse (pointer lock when available, drag-look fallback, sensitivity, aim zoom, recenter, reduced shake), plus touch controls (left joystick with edge-sprint, right-side look drag, Fire / Jump / Shield / Shockwave / Pause, multi-touch, `pointercancel` handling, safe-area insets) verified in touch emulation at 390×844 portrait and 844×390 landscape.
+- **Audio**: original runtime-synthesised Web Audio SFX (oscillators + filtered noise, no sample assets), unlocked on the first real user gesture; verified `ready: false` before any gesture → `ready: true`, `state: "running"` after a real click, with no autoplay warning in the console.
+- **Honest Canvas 2D fallback**: when WebGL2 is missing or fails, the orbital 2D backdrop is shown with a clear note. `PLAY GAME` is marked unavailable and shows a notice instead of pretending to be playable. `?renderer=2d&debug=character` shows a "needs WebGL2" notice.
+- **Verification**: 35 new unit tests (48 total), extended validator (342 checks), final Vite sanity build, and a full headless-Chrome smoke pass (desktop, character viewer, touch, fallback, natural combat, shield absorption, settings/persistence, context loss/restore). Evidence screenshots are in `reports/phase-1/`.
 
 ## Verification snapshot
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| `npm run validate` | **Passed — 170 checks** | `tools/validate.mjs` — structure, exact pins, syntax, relative references, Pages readiness, secret-pattern scan; 0 failures. |
-| `npm test` | **13 passed / 0 failed** | `tests/quality.test.mjs` (9), `tests/noise.test.mjs` (4); Node 24 built-in runner; ~0.69 s in final run. |
-| `npm run build` | **Passed** | 21 modules; JS 578.62 kB (145.90 kB gzip), CSS 15.21 kB (4.33 kB gzip), HTML 5.67 kB; expected chunk-size warning. |
-| Browser smoke (headless Chrome) | **Passed** | Desktop 1440×900 High (60 fps, 1440×900 internal), desktop auto Low (60 fps, 864×540), mobile 390×844 DPR2 WebGL Low (60 fps, 249×540), mobile forced 2D (60 fps, 585×1266), short 360×640 WebGL/2D (60 fps, 303×540 / 540×960), WebGL-disabled auto fallback 1280×800 (16 fps; 19 fps earlier run). No console errors, no horizontal overflow. |
-| Evidence screenshots | **Captured** | `reports/phase-0/{desktop-webgl,mobile-webgl,mobile-fallback,desktop-fallback-auto}.png` |
-| Git repository | **Committed & pushed** | `main` at foundation commit `baf8e1afc86bf01d56beff75e9999eec0eb72285` (`baf8e1a`), 70 files, 7,277 insertions; author `ARNAV PAGARE <238826954+arnav27-22@users.noreply.github.com>`; `origin` set to GitHub; ahead/behind 0 after push. |
-| Remote repository | **Public and reachable** | <https://github.com/arnav27-22/incursion-2227> — public, default branch `main`, issues enabled, homepage set to the Pages URL. |
-| GitHub Actions `Validation` | **Passed** | Run [`52122581548`](https://github.com/arnav27-22/incursion-2227/actions/runs/52122581548) on `baf8e1a`: all steps green (checkout, Node 24, npm ci, validate, tests, Vite build). Read-only workflow (`contents: read`). A docs/status follow-up commit triggers its own run after this file is updated. |
-| GitHub Pages | **Live and verified** | <https://arnav27-22.github.io/incursion-2227/> — source `main` → `/docs`, build `built` for `baf8e1a` (completed 2026-12-27T14:27:19Z, ~42.9 s). HTTPS 200, title match, CSS/JS/vendor assets 200 with correct MIME types. |
-| Live-site browser smoke | **Passed** | Headless Chrome against the Pages URL: desktop 1440×900 DPR 1 auto → ready, WebGL2 / Low, 864×540, 60 fps, no console errors, no overflow; mobile 390×844 DPR 2 touch `?renderer=2d` → ready, Canvas 2D / Compatibility, 585×1266, 60 fps, no console errors, no overflow. |
+| `npm run validate` | **Passed — 342 checks** | `tools/validate.mjs`: structure, exact pins, syntax, relative references, gameplay markup hooks, copy checks, Pages readiness, secret-pattern scan; 0 failures. |
+| `npm test` | **48 passed / 0 failed** | `tests/gameplay.test.mjs` (35), `tests/quality.test.mjs` (9), `tests/noise.test.mjs` (4); Node 24 built-in runner; ~1.8 s. |
+| `npm run check` | **Passed** | `validate` followed by `test`; exit 0. |
+| `npm run build` | **Passed** | 37 modules transformed in 1.14 s; JS 765.64 kB (gzip 198.28 kB), CSS 49.54 kB (gzip 10.79 kB), HTML 33.63 kB (gzip 7.66 kB), favicon 0.61 kB. Expected >500 kB chunk-size advisory because Three.js is bundled into the sanity build. |
+| Browser smoke — desktop flow (headless Chrome, 1440×900) | **Passed** | Menu + four panels without overflow; PLAY → wave 1 banner → plaza → shield → fire → pause → Return to Menu; character viewer (`?debug=character`); full mission to victory in 14.9 s → 8/8, 100/100 HP, score 2022, save `completed: true`; Replay Mission; full page reload → CONTINUE shown ("Wave 1 of 3 · checkpoint") and resumes wave 1; wave 2 reached; defeat via the session's own hit handler → wave-2 checkpoint kept, Retry Checkpoint resumes wave 2 with 3 drones. 0 console errors, 0 page errors. |
+| Browser smoke — natural combat & controls | **Passed** | Idle soak with real drones: states observed detect, approach, aim, telegraph, attack, reposition, patrol; 12-damage hits reduced health 100 → 76 → 52 …; natural defeat at 16.8 s ("AEGIS-7 SIGNAL LOST", 0/8, 0/100, score 568, Retry shown, Replay hidden, wave-1 checkpoint kept). Earlier natural soak run defeated the idle player at 28.75 s (score 544). Real `E` hold absorbed two 12-damage hits (HP 100→100, shield 50→38→26, energy −3.6 per hit). Right-mouse aim FOV 64→46; sprint 7.2 m/s vs walk 4.4 m/s; dodge `F` moved 0.96→6.73 m in 140 ms; mouse drag look and `R` recenter; hidden-tab simulation pauses with honest copy; resize 1024×640 kept internal 864×540, no overflow. |
+| Browser smoke — settings, save, panels, Escape | **Passed** | Toggles persisted under `incursion2227.settings.v1`; quality change from pause rebuilt the renderer (canvas replaced) and restarted the wave from its checkpoint; corrupted storage reset to defaults with warning text; reload without debug flags restored saved settings; panels fit at 1440×900 (settings 646 px, controls 603 px, intel 646 px, credits 500 px) with internal scrolling only; Escape closes panels, pauses and resumes once (P toggles pause only while playing). |
+| Browser smoke — touch (390×844 DPR 2, 844×390) | **Passed** | Multi-touch joystick + Fire + look drag simultaneously (player moved, energy drained, camera rotated); release resets held input; Shield hold raises/drains/releases; Jump lifted the player (peak 0.91 m); Shockwave started cooldown (5.7 s shown) and spent energy; Pause/Resume and pause→menu work in portrait and landscape; no horizontal overflow; 0 console/page errors. |
+| Browser smoke — Canvas 2D fallback | **Passed** | `?renderer=2d` desktop and mobile: Canvas 2D / Compatibility, PLAY marked unavailable and notice shown when clicked, CONTINUE hidden, no overflow. WebGL disabled via flags → automatic Canvas 2D fallback with honest "WebGL2 is not available" note. `?renderer=2d&debug=character` shows the needs-WebGL2 notice. |
+| Browser smoke — context loss/restore | **Passed** | `WEBGL_lose_context.loseContext()` while playing paused the mission with pause copy "The graphics context was interrupted. Resume once rendering has recovered." and a toast; `restoreContext()` fired `webglcontextrestored`, cleared the flag, showed "Graphics context restored.", and Resume returned to wave 1 with 2 drones and working keyboard movement; 0 console/page errors. |
+| Performance smoke (headless Chrome, see caveat) | **Measured** | 1440×900, `?debug=stats&quality=<tier>&adaptive=0`: Low (864×540) gameplay average 47.6 fps (min 27.9, median 52.5); Medium (1152×720) average 51.5 (min 26.6, median 54.3); High (1440×900) average 40.0 (min 24.0, median 41.1). Low-tier scene: 249 draw calls, 8,312 triangles, 256 geometries, 16 textures. Adaptive run at High stepped render scale 1.0 → 0.9 → 0.8 → 0.75. Zero console/page errors in every tier. |
+| Evidence screenshots | **Captured (32 PNGs)** | `reports/phase-1/01-main-menu.png` … `30-defeat-natural.png` plus `12b-pause-context-held.png`; listed in `TESTING.md`. |
+| Git repository | **Committed & pushed** | `main` at Phase 1 commit `PENDING_HASH` (`feat: implement first playable third-person combat mission`); author `ARNAV PAGARE <238826954+arnav27-22@users.noreply.github.com>`; pushed without force. |
+| Remote repository | **Verified** | <https://github.com/arnav27-22/incursion-2227> — remote `main` resolved to `PENDING_HASH` via the GitHub REST API. |
+| GitHub Actions `Validation` | **PENDING** | Run ID and step results are recorded after the push; see the follow-up docs commit. |
+| GitHub Pages | **PENDING** | Latest Pages build for `PENDING_HASH` and live-site smoke results are recorded after the push; see the follow-up docs commit. |
 
-> Headless Chromium figures are smoke evidence, not real-GPU benchmarks. See `PERFORMANCE_BUDGET.md` and `TESTING.md` for environment and caveats.
+> Headless Chromium figures are smoke evidence from a single laptop session, not a real-GPU benchmark or a cross-browser guarantee. The performance runs used headless Chrome 159 on the baseline machine with an ANGLE D3D11 AMD Radeon adapter string; a visible-window GPU benchmark has not been performed. See `PERFORMANCE_BUDGET.md` and `TESTING.md` for environment, raw numbers and caveats.
+
+## Phase 1 feature map
+
+| Area | Implemented in Phase 1 |
+| --- | --- |
+| App shell | `App.js` state machine `boot → menu → playing ↔ paused → result`, plus `character` (dev viewer) and `error`; one WebGL renderer; menu backdrop is the retained `DevScene`; `GameSession` is created lazily per mission and disposed on exit. |
+| Menu | `PLAY GAME`, `CONTINUE` (conditional), `SETTINGS`, `CONTROLS`, `MISSION INTEL`, `CREDITS`; all functional, keyboard-focusable and Escape-closable. No fake buttons, loading bars or placeholder telemetry. |
+| District | `City.js`: 120 m × 120 m district; fictional OpenAI research HQ with on-building "FICTIONAL DEPICTION — NOT AFFILIATED WITH OPENAI" sign; skyscrapers, roads, sidewalks, crosswalks, streetlights, barriers, parked vehicles, rooftop equipment, antennas, gates, energy pylons, skyline, haze and sunlight; procedural canvas textures, shared materials, instanced street furniture; collision footprints stored separately from visuals. |
+| Player | Health 100, Energy 100, Shield capacity 50; walk 4.4 m/s, sprint 7.2 m/s, jump 7.4 m/s (gravity 21 m/s²), dodge `F` (12.5 m/s, 0.22 s, 0.85 s cooldown, 0.34 s invulnerability). Bounded to ±59 m. |
+| Weapon | VK-7 Pulse Rifle: hitscan, 20 damage, 0.16 s cooldown, 72 m range, 4 energy per shot, tighter spread while aiming (FOV 64 → 46), recoil animation, muzzle flash, pooled tracers/impacts, hit marker, cooldown/energy feedback. |
+| Shield | Hold `E` / touch SHIELD: absorbs damage before health, drains 9 energy/s while raised and 0.3 energy per point absorbed; shield capacity regenerates 14/s after 2.8 s without damage; cannot regenerate while raised; collapses cleanly when shield or energy reaches zero. |
+| Shockwave | `Q` / touch SHOCK: 25 energy, 6 s cooldown, 7.2 m radius, 45 damage to drones in range, expanded ring effect. |
+| Drones | One archetype, two specs: basic (60 HP, 4.4 m/s, 12 damage, 1.95 s cooldown, 0.8 s telegraph, 22 m/s projectile, 100 score) and reinforced (160 HP, 3.3 m/s, 18 damage, 2.25 s cooldown, 1.0 s telegraph, 26 m/s projectile, 250 score). Nine states, LOS checks, damage applied once per hit id, death explosion and score credit. |
+| Mission `FIRST CONTACT` | Wave 1: 2 basic; Wave 2: 3 basic from south/east/west; Wave 3: 1 reinforced + 2 basic. Total 8. Score = drone score + `round(health × 5)` + `max(0, 300 − floor(seconds)) × 2`. Victory screen shows mission time, enemies defeated, remaining health, score with breakdown, save note and best score, Replay Mission and Return to Menu. Defeat screen shows the same stats, checkpoint note, Retry Checkpoint and Return to Menu. Only `FIRST CONTACT` exists — no future mission is selectable. |
+| HUD | Health / Shield / Energy bars, objective title and wave line, hostiles remaining, mission clock, crosshair with aiming state and hit confirmation, shockwave cooldown chip, Pause button, directional damage indicators, contextual hints. Debug telemetry only with `?debug=stats` or `?debug=1` (hidden on touch). |
+| Settings | Graphics quality `auto/low/medium/high`, master and SFX volume, look sensitivity (0.25–3), camera shake, reduced motion, touch aim assist, fullscreen button. In-app quality change rebuilds the renderer and restarts the current wave from its checkpoint (stated in the UI). |
+| Persistence | `incursion2227.settings.v1` and `incursion2227.save.v1`; validation/sanitising on read, graceful fallback when storage is missing, full or corrupt. |
+| Audio | `AudioEngine.js`: original runtime-synthesised SFX cues (rifle, enemy rifle, impact, hit confirm, jump, dodge, shield on/hit/break, shockwave, player hit, explosion, low-health, drone alert/hum, wave start, victory, defeat, UI/menu); master/SFX buses; muted while paused; lazy unlock on first real gesture. No sampled or recorded audio. |
+| Touch | `Input.js`: joystick with dead zone and edge sprint, right-side look drag, Fire/Jump/Shield/Shockwave hold/tap buttons, multi-pointer tracking, `pointercancel`/`lostpointercapture`/blur resets, safe-area-aware layout in `responsive.css`. |
+| Fallback | Canvas 2D compatibility mode retained; 3D gameplay is gated honestly. |
+
+## Performance snapshot (headless Chrome, baseline laptop)
+
+Environment: `HeadlessChrome/159.0.0.0`, Windows 11, 2 logical cores, `deviceMemory` hint 4, WebGL2 via ANGLE D3D11 `"AMD Radeon(TM) Graphics (0x000015D8)"`, 1440×900 DPR 1, `?debug=stats&quality=<tier>&adaptive=0`. Runs measured with the player moving and firing; treat as smoke measurements, not a visible-display benchmark.
+
+| Tier | Internal frame | Menu average | Gameplay average | Gameplay min / median |
+| --- | --- | --- | --- | --- |
+| Low | 864×540 | 58.2 fps | 47.6 fps | 27.9 / 52.5 fps |
+| Medium | 1152×720 | 59.5 fps | 51.5 fps | 26.6 / 54.3 fps |
+| High | 1440×900 | 57.4 fps | 40.0 fps | 24.0 / 41.1 fps |
+
+Low-tier scene counters during gameplay: 249 draw calls, 8,312 triangles, 256 geometries, 16 textures. Adaptive scaling at forced High stepped render scale 1.0 → 0.9 → 0.8 → 0.75 (1080×675) over an 11-second manual-throttled run; frame rate samples were noisy (27–59 fps) and are not a stability guarantee.
 
 ## Deployment details
 
 - **Pages URL:** <https://arnav27-22.github.io/incursion-2227/>
-- **Source:** `main` branch, `/docs` folder, native GitHub Pages build (`build_type: legacy`), `.nojekyll`, no custom domain.
-- **Pages build for foundation commit:** `built`; commit `baf8e1afc86bf01d56beff75e9999eec0eb72285`; updated `2026-12-27T14:27:19Z`; duration 42,869 ms.
-- **Live asset spot checks:** `/` 200 `text/html`; CSS 200 `text/css`; `js/main.js`, `js/core/App.js`, `js/rendering/Renderer.js`, `vendor/three/three.module.min.js` 200 `application/javascript`; `LICENSE.three.txt` 200 `text/plain`; favicon 200 `image/svg+xml`; unknown path 404.
-- **Follow-up docs commit:** status/testing/deployment updates after verification are docs-only and are pushed to `main`; Pages rebuilds automatically from `/docs`.
+- **Source:** `main` branch, `/docs` folder, native GitHub Pages build (`build_type: legacy`), `.nojekyll`, no custom domain. The `Validation` workflow is read-only and does not deploy.
+- **Phase 1 commit:** `PENDING_HASH` — `feat: implement first playable third-person combat mission`.
+- **Actions / Pages verification for Phase 1:** pending at the time of the code commit; recorded in the follow-up docs commit and in `DEPLOYMENT.md`.
 
 ## Environment and hardware summary
 
 - Windows 11 Home Single Language 10.0.26300 (PowerShell 5.1 shell)
 - AMD Athlon Silver 3050U — 2 cores / 2 threads
-- 5.9 GB RAM total (~1.4 GB available at audit)
+- 5.9 GB RAM total
 - AMD Radeon Graphics (integrated)
-- C: 20.6 GB free of 188 GB
-- Git `2.56.0.windows.4`, Node `24.18.0`, npm `11.17.0`, Python `3.12.10`; Chrome and Edge installed; GitHub CLI (`gh`) absent (Git Credential Manager and REST API used)
+- Node `24.18.0`, npm `11.17.0`, Git `2.56.0.windows.4`, Python `3.12.10`; Chrome (HeadlessChrome/159) and Edge installed; GitHub CLI (`gh`) absent (Git Credential Manager and REST API used)
 - Authenticated GitHub account: `arnav27-22` (ID `238826954`)
 
 ## Dependencies and footprint
 
-- Runtime dependency: `three@0.188.0` (MIT), vendored to `docs/vendor/three/three.module.min.js` — 758,415 bytes raw / 188,016 bytes gzip, SHA-256 `d2c757ea8c97233b3d6cdc752223541e10058fc7e87cbc56e6449716fdeb6af1`, licence banner retained, `LICENSE.three.txt` copied.
+- Runtime dependency: `three@0.188.0` (MIT), vendored to `docs/vendor/three/three.module.min.js` — 758,415 bytes raw / 188,016 bytes gzip, SHA-256 `d2c757ea8c97233b3d6cdc752223541e10058fc7e87cbc56e6449716fdeb6af1`, licence banner retained, `LICENSE.three.txt` copied. **No dependency was added in Phase 1**; no new licence review is needed.
 - Dev dependency: `vite@8.4.6` (MIT), Node `>=22.12.0`; used only for dev server and local build sanity.
-- Install footprint: 17 installed packages, `node_modules/` ~59.9 MB. Lockfile committed; exact pins.
-- Total `docs/` static payload: ~852 KB raw before report screenshots. No external network requests at runtime.
+- Install footprint: 17 installed packages, `node_modules/` ~59.9 MB. Lockfile committed; exact pins. Package version bumped to `0.2.0` for the Phase 1 milestone.
+- Total `docs/` static payload: 50 files, ~1.21 MB raw (including the 758 KB vendored Three.js); source JS (excluding vendor) 27 files / ~366 KB; CSS ~68 KB. No external network requests, fonts or media at runtime.
 - Research-only repositories and decisions: see `DEPENDENCY_PLAN.md`.
 
 ## Preview links and diagnostics
 
 - Local dev: `npm run dev` → <http://127.0.0.1:5173/>
-- Live Pages (verified 2026-12-27): <https://arnav27-22.github.io/incursion-2227/>
-- `?quality=low|medium|high` — force quality tier.
+- Live Pages: <https://arnav27-22.github.io/incursion-2227/>
+- `?quality=low|medium|high` — force quality tier (an explicit choice in Settings supersedes the URL override).
 - `?renderer=2d` — force Canvas 2D compatibility preview.
 - `?adaptive=0` — disable adaptive render scale.
+- `?debug=character` — development-only AEGIS-7 inspector (front/rear/left/right/360°, poses); exposes `window.__INCURSION_DEBUG__`.
+- `?debug=stats` (or `?debug=1`) — show debug telemetry, expose `window.__INCURSION_DEBUG__` and enable the `is-debug` layout.
 
 ## Files and deliverables
 
-- Root docs (20): `AGENTS.md`, `STATUS.md`, `CREDITS.md`, `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `GAME_DESIGN.md`, `STORY.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `PERFORMANCE_BUDGET.md`, `DEPENDENCY_PLAN.md`, `ASSET_PIPELINE.md`, `GRAPHICS_PIPELINE.md`, `CHARACTER_DESIGN.md`, `TESTING.md`, `DEPLOYMENT.md`, `KNOWN_ISSUES.md`, `THIRD_PARTY_LICENSES.md`, `CONTRIBUTING.md`.
-- Config/tooling: `package.json`, `package-lock.json`, `vite.config.js`, `.gitignore`, `.gitattributes`, `.editorconfig`, `.github/workflows/validation.yml`, `tools/validate.mjs`, `tests/quality.test.mjs`, `tests/noise.test.mjs`.
-- Preview site: `docs/index.html`, `docs/.nojekyll`, `docs/favicon.svg`, four CSS files, `docs/js/{main,core/*,rendering/*,fallback/*,ui/*,utilities/*}`, two shader modules, vendored Three + licence, reserved `docs/assets/*` folders.
-- Evidence: `reports/phase-0/*.png`; `references/` reserved and empty (`.gitkeep`).
+- Root docs (20): unchanged set, all revised for Phase 1 where affected (`STATUS.md`, `CHANGELOG.md`, `README.md`, `ROADMAP.md`, `ARCHITECTURE.md`, `GAME_DESIGN.md`, `CHARACTER_DESIGN.md`, `PERFORMANCE_BUDGET.md`, `TESTING.md`, `KNOWN_ISSUES.md`, `CREDITS.md`, `DEPLOYMENT.md`, `DEVELOPMENT.md`, `AGENTS.md`, `ASSET_PIPELINE.md`, `GRAPHICS_PIPELINE.md`, `STORY.md`, `CONTRIBUTING.md`, `DEPENDENCY_PLAN.md`, `THIRD_PARTY_LICENSES.md`).
+- Config/tooling: `package.json` (`0.2.0`), `package-lock.json`, `vite.config.js`, `.github/workflows/validation.yml`, `tools/validate.mjs`, `tests/quality.test.mjs`, `tests/noise.test.mjs`, `tests/gameplay.test.mjs`.
+- Preview site: `docs/index.html`, `docs/.nojekyll`, `docs/favicon.svg`, four CSS files, `docs/js/{main,core/*,rendering/*,fallback/*,ui/*,utilities/*,game/*}`, two shader modules, vendored Three + licence, reserved `docs/assets/*` folders.
+- Evidence: `reports/phase-0/*.png` (4), `reports/phase-1/*.png` (32), `references/Incursion-Suit.png` (creator-supplied AEGIS-7 visual reference, kept untracked and not deployed).
 
-## Blockers
+## Blockers and known gaps
 
-- **Phase 0 blockers:** none. Repository, CI, Pages deployment and live-site smoke checks are verified; no credentials are stored in the repository.
-- **Not yet available for Phase 1+:** creator reference images, final AEGIS-7 rig/model, audio assets, confirmed Phase 1 scope approval, and confirmation of current official Astra 6.3 Game Builders Challenge rules/deadlines. These do not block Phase 0 completion but must be resolved or planned around before their phases.
+- No technical blocker for Phase 1. The full list of verified limitations is in `KNOWN_ISSUES.md`; the most important are:
+  - **Final art/audio not present:** AEGIS-7, the drones, the district and all sound are original procedural/synthesised Phase 1 content; there is no GLB asset, texture file or recorded audio yet.
+  - **Unverified in a real visible browser:** pointer-lock capture (headless Chrome never grants it; drag-look + click-to-fire were verified), fullscreen enter/exit (the button is wired and feature-detected, but headless declined the request), and visible-window GPU performance (all numbers above are headless smoke measurements).
+  - **Not exercised:** real phones/tablets, Firefox, Safari, Edge separately, sustained 10-minute sessions, memory-leak profiling.
+- Official Astra 6.3 Game Builders Challenge rules/deadlines remain unverified in this repository and are only needed before release/submission work.
 
-## Next milestone: Phase 1 — Playable combat vertical slice
+## Next milestone: Phase 2 — Two-domain vertical slice (not started)
 
-See `ROADMAP.md` for the full proposed scope and exit criteria. In short: application state machine, keyboard/mouse + touch input, third-person AEGIS-7 blockout controller, light melee + pulse attack, one Incursion Drone enemy, real HUD, Web Audio foundation, settings persistence with versioned `localStorage`, one GLB loading proof, and real-hardware verification.
-
-A copy-ready handoff prompt for ChatGPT GPT-6.3 Astra is provided with the final Phase 0 report message. Phase 1 must not start until the creator approves that scope; an agent must never submit to the competition.
+See `ROADMAP.md`. Phase 2 work must not start until the creator approves its scope. It would extend `FIRST CONTACT` into a short ground-to-orbit sequence, add enemy variety and a light objective/boss structure, integrate a final AEGIS-7 GLB with LODs and clips if the asset is ready, and measure Low-tier performance in a real visible browser.

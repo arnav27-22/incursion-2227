@@ -7,7 +7,7 @@ Operating instructions for AI coding agents and automation working on **INCURSIO
 - **Game:** INCURSION 2227 — a cinematic, third-person, browser-based 3D sci-fi action game.
 - **Creator:** Arnav Pagare.
 - **Target competition:** Astra 6.3 Game Builders Challenge. Registration, eligibility, deadlines and submission are the creator's responsibility.
-- **Current status:** Phase 0 foundation preview only. There is **no campaign gameplay** and **no competition submission** yet.
+- **Current status:** Phase 1 — the first playable third-person combat mission, *FIRST CONTACT* (menu, 3-wave mission, 8 drones, HUD, defeat/victory/retry, settings/save, touch controls, synthesized audio), on the Phase 0 foundation. There is **no campaign, orbital combat, melee, backend or multiplayer** and **no competition submission** yet.
 - **Source repository:** <https://github.com/arnav27-22/incursion-2227>
 - **Published preview:** <https://arnav27-22.github.io/incursion-2227/> (served from `main` → `/docs`).
 
@@ -26,14 +26,14 @@ Operating instructions for AI coding agents and automation working on **INCURSIO
    - Distinguish **targets** from **measurements** and **plans** from **implemented features**.
    - Attribute creator, tools and AI assistance accurately. Never impersonate a model, person or organisation.
 2. **Respect phase gates.**
-   - Phase 0 is a rendering foundation. Do not add campaign gameplay, story cinematics or submission automation without the creator's approval and a roadmap/status update.
+   - Phase 1 is one ground combat mission (*FIRST CONTACT*). Phase 2 (two-domain ground-to-orbit slice, final GLB integration, visible-browser performance pass) is **not started**. Do not add campaign missions, orbital combat, story cinematics or submission automation without the creator's approval and a roadmap/status update.
    - Do not submit to the Astra 6.3 Game Builders Challenge from an agent session. Leave submission to the creator.
 3. **Keep it lightweight.**
    - The baseline machine has 2 cores, about 6 GB RAM and integrated graphics. Optimise for low-end hardware and mobile browsers.
    - No heavy frameworks, background services, global npm packages or unnecessary runtime dependencies.
    - Any new dependency needs a licence check, size check and an update to `DEPENDENCY_PLAN.md` and `THIRD_PARTY_LICENSES.md`.
 4. **Use the pinned stack.**
-   - Runtime: browser ES modules, HTML, CSS, Three.js `0.188.0` (r188), Web Audio (when added), versioned `localStorage` (when added), GLB/glTF (when added).
+   - Runtime: browser ES modules, HTML, CSS, Three.js `0.188.0` (r188), Web Audio (synthesized SFX in `AudioEngine.js`), versioned `localStorage` (`incursion2227.settings.v1`, `incursion2227.save.v1`). GLB/glTF is not used yet; vendor addons and licence notices before adding it.
    - Tooling: Node.js `>=22.12.0` (CI uses Node 24) and Vite `8.4.6` as a dev/build tool only.
    - Dependencies are pinned to exact versions. Do not widen version ranges.
 5. **Keep the published site self-contained.**
@@ -43,12 +43,12 @@ Operating instructions for AI coding agents and automation working on **INCURSIO
 6. **Do not execute or vendor unreviewed third-party scripts.** Research repositories listed in `DEPENDENCY_PLAN.md` were inspected as reference only. None of their code is part of this project.
 7. **Protect credentials and user data.**
    - Never commit tokens, `.env` files, credential caches, private keys or personal data.
-   - The preview reads browser capability hints in memory only; it sends nothing to a server and stores nothing.
+   - Browser capability hints stay in memory. The only persisted data is settings and mission checkpoint/completion under the two versioned `localStorage` keys; nothing is sent to a server and no analytics or cookies exist.
    - Do not print access tokens. Prefer Git Credential Manager or the host's authenticated session for GitHub operations.
 8. **Respect licensing.**
    - Original project code is currently `UNLICENSED` (`package.json`). Public visibility does not grant an open-source licence.
    - Third-party code keeps its own licence. Do not copy assets or code with unclear provenance.
-   - Reference images were not supplied for Phase 0; `references/` is reserved and empty.
+   - The creator-supplied `references/Incursion-Suit.png` is visual guidance only; it is kept untracked and must not be copied into `docs/` or redistributed. Do not claim the procedural model is final or reference-accurate.
 
 ## Commands
 
@@ -58,23 +58,27 @@ Run all commands from the repository root in PowerShell, Bash or equivalent.
 | --- | --- |
 | `npm install` | Install the two pinned dependencies from `package-lock.json` (use `npm ci` for clean installs). |
 | `npm run dev` | Start Vite on `http://127.0.0.1:5173` with `docs/` as root. |
-| `npm run validate` | Run `tools/validate.mjs`: required files, pins, JS syntax, local references, Pages readiness, secret-pattern scan. |
-| `npm test` | Run Node's built-in test runner on `tests/quality.test.mjs` and `tests/noise.test.mjs`. |
+| `npm run validate` | Run `tools/validate.mjs`: required files, pins, JS syntax, local references, gameplay markup hooks/copy, Pages readiness, secret-pattern scan (342 checks). |
+| `npm test` | Run Node's built-in test runner on `tests/quality.test.mjs`, `tests/noise.test.mjs` and `tests/gameplay.test.mjs` (48 tests). |
 | `npm run check` | `validate` followed by `test`. |
 | `npm run build` | Vite production sanity build into `dist/` (ignored, not deployed). |
 | `npm run preview` | Serve the `dist/` build locally on `http://127.0.0.1:4173` after `npm run build`. |
 
 Preview diagnostics (query string):
 
-- `?quality=low|medium|high` — force a quality tier.
-- `?renderer=2d` — force the Canvas 2D compatibility preview.
+- `?quality=low|medium|high` — force a quality tier (an explicit Settings choice supersedes the URL override).
+- `?renderer=2d` — force the Canvas 2D compatibility preview (3D gameplay is gated).
 - `?adaptive=0` — disable adaptive render-scale changes.
+- `?debug=stats` or `?debug=1` — show debug telemetry, expose `window.__INCURSION_DEBUG__`, enable the `is-debug` layout.
+- `?debug=character` — development-only AEGIS-7 viewer (needs WebGL2); exposes `window.__INCURSION_DEBUG__`.
 
 ## Code conventions
 
 - Use modern ES modules with JSDoc-style comments for non-obvious logic. Keep imports relative and include the `.js` extension.
-- Source lives in `docs/js/` with lower-case kebab/PascalCase filenames matching the existing layout: `core/`, `rendering/`, `fallback/`, `ui/`, `utilities/`; shaders in `docs/shaders/`; styles in `docs/css/`.
-- Keep DOM access inside UI/app modules, not inside renderer or fallback classes.
+- Source lives in `docs/js/` with lower-case kebab/PascalCase filenames matching the existing layout: `core/`, `rendering/`, `fallback/`, `game/`, `ui/`, `utilities/`; shaders in `docs/shaders/`; styles in `docs/css/`.
+- Keep DOM access inside `PreviewUI`/`App`, not inside renderer, fallback or `game/` classes. Keep pure rules (collision, player resources/physics, mission, drone brain, settings/save) free of DOM and Three.js imports so Node tests can import them.
+- Keep `GameSession`, `City`, `AegisModel`, `DroneSystem`, `Effects` and `CharacterViewer` disposing every geometry, material, texture, listener and Web Audio resource they own.
+- Never add a button, menu item or HUD readout that is not backed by real state. Keep result copy, wave counts and score arithmetic tied to `Mission.js`/`GameSession.js`.
 - Dispose Three.js geometries, materials, textures and renderers when tearing down. Clamp frame deltas and avoid per-frame allocations in hot paths.
 - Preserve the palette tokens in `docs/css/main.css` (deep navy, ivory, signal orange, energy cyan). Follow `GRAPHICS_PIPELINE.md`.
 - Respect `prefers-reduced-motion` and the reduced-motion path in both renderers.
@@ -87,12 +91,15 @@ Before committing:
 
 1. `npm run check` passes.
 2. `npm run build` passes.
-3. If renderer, CSS or UI changed, load the preview with `npm run dev` and check:
-   - normal WebGL2 start on desktop width,
-   - narrow/mobile width with touch-style dimensions,
-   - `?renderer=2d`,
-   - WebGL unavailable/disabled (automatic Canvas 2D fallback),
+3. If renderer, CSS, UI or gameplay changed, load the preview with `npm run dev` and check:
+   - normal WebGL2 start on desktop width: menu, panels, `PLAY GAME`, HUD, pause/resume, return to menu,
+   - combat/loop changes: fire, take damage, shield, shockwave, wave progression, victory, defeat, Retry Checkpoint, Replay Mission, reload + `CONTINUE`,
+   - `?debug=character` when the AEGIS-7 model/poses change,
+   - narrow/mobile width with touch-style dimensions (joystick, multi-touch fire/look, shield, jump, shockwave, pause, landscape),
+   - `?renderer=2d` and WebGL unavailable/disabled (automatic Canvas 2D fallback with the honest WebGL2 gate),
+   - settings/quality rebuild, reload persistence, corrupt `localStorage` recovery,
    - no console errors, no horizontal overflow, no untruthful copy.
+   > Pointer lock, fullscreen and real visible-window GPU performance have **not** been verified in headless Chrome; check them in a real browser when touching those paths and report honestly.
 4. Update `STATUS.md`, `CHANGELOG.md`, `TESTING.md` and any affected docs with **actual** results.
 5. Regenerate the Three.js vendor bundle only if the Three version changed, and record its SHA-256 in `DEVELOPMENT.md`.
 6. Review `git diff` and `git status` for accidental files or secrets.
@@ -114,4 +121,6 @@ Before committing:
 
 ## Where to start next
 
-Phase 1 is the next milestone. Read `ROADMAP.md` and `STATUS.md` for its proposed scope and exit criteria. Do not start Phase 1 work until the creator has approved that scope.
+Phase 1 is complete and documented. **Phase 2 — two-domain vertical slice — is next and has not started.** Read `ROADMAP.md`, `STATUS.md` and `KNOWN_ISSUES.md` for the proposed scope and the Phase 1 carry-over items (visible-browser Low-tier benchmark, pointer-lock/fullscreen verification, district draw-call reduction, GLB path proof, melee decision). Do not start Phase 2 work until the creator has approved that scope.
+
+Phase 0 and Phase 1 implementation and documentation were prepared with AI coding-agent assistance through OpenCode (session model: DeepSeek V4.1 Flash) under the creator's direction. Credit AI assistance accurately in any new work; ChatGPT GPT-6.3 Astra did not contribute to this repository.

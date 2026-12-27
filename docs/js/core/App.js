@@ -1,7 +1,8 @@
 /**
- * INCURSION 2227 — Phase 0 application lifecycle.
- * Coordinates diagnostics, tier selection, renderer startup, fallback,
- * resize handling, tab suspension and telemetry.
+ * INCURSION 2227 — application lifecycle.
+ * Coordinates the Phase 0 orbital backdrop (main menu), the Phase 1 playable
+ * mission, the development-only character viewer, Canvas 2D compatibility
+ * fallback, settings/save persistence, pause/results flow and debug telemetry.
  */
 import { detectCapabilities, parseOptions } from './Capabilities.js';
 import { QualityManager, resolveQualityTier } from './QualityManager.js';
@@ -10,6 +11,20 @@ import { PreviewUI } from '../ui/PreviewUI.js';
 import { createRenderer, applyRendererResolution } from '../rendering/Renderer.js';
 import { DevScene } from '../rendering/DevScene.js';
 import { CanvasFallback } from '../fallback/CanvasFallback.js';
+import { Input } from '../game/Input.js';
+import { AudioEngine } from '../game/AudioEngine.js';
+import { CharacterViewer } from '../game/CharacterViewer.js';
+import { GameSession } from '../game/GameSession.js';
+import {
+  SAVE_VERSION,
+  SaveStore,
+  SettingsStore,
+  canContinue,
+  createDefaultSettings,
+  createEmptySave,
+  getBrowserStorage,
+} from '../game/Settings.js';
+import { MISSION_WAVES, totalEnemiesInWaves } from '../game/Mission.js';
 
 function nextFrame() {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -27,10 +42,22 @@ export class App {
     this.scene = null;
     this.fallback = null;
     this.loop = null;
+    this.input = null;
+    this.audio = null;
+    this.game = null;
+    this.character = null;
+
+    this.settingsStore = null;
+    this.saveStore = null;
+    this.settings = null;
+    this.save = null;
+    this._defaultSettings = null;
 
     this.mode = 'none';
     this.state = 'idle';
+    this.screen = 'boot';
     this.contextLost = false;
+    this._qualityRebuilding = false;
     this._elapsed = 0;
     this._viewport = { width: 1, height: 1, dpr: 1 };
     this._size = null;
@@ -38,6 +65,7 @@ export class App {
     this._fpsFrames = 0;
     this._fpsTime = 0;
     this._telemetryClock = 0;
+    this._debugClock = 0;
     this._displayFps = null;
 
     this._onFrame = this._onFrame.bind(this);
@@ -47,35 +75,60 @@ export class App {
     this._onPointerReset = this._onPointerReset.bind(this);
     this._onContextLost = this._onContextLost.bind(this);
     this._onContextRestored = this._onContextRestored.bind(this);
+    this._onFullscreenChange = this._onFullscreenChange.bind(this);
+    this._onFirstGesture = this._onFirstGesture.bind(this);
   }
+
+  // ---- Boot -----------------------------------------------------------------
 
   async init() {
     this.state = 'booting';
-    this.ui = new PreviewUI(this.doc);
-    this.ui.bindReload();
+    this.ui = new PreviewUI(this.doc, {
+      onSound: (kind) => this._onSound(kind),
+      onPlay: () => this._onPlay(),
+      onContinue: () => this._onContinue(),
+      onSettingChange: (key, value) => this._onSettingChange(key, value),
+      onFullscreen: () => this._onFullscreen(),
+      onPause: (reason) => this.pauseGame(reason),
+      onResume: () => this.resumeGame(),
+      onRestartCheckpoint: () => this._restartCheckpoint(),
+      onPauseMenu: () => this._returnToMenu(),
+      onReplay: () => this._replayMission(),
+      onRetry: () => this._retryFromResult(),
+      onResultMenu: () => this._returnToMenu(),
+      onCharacterView: (view) => this.character?.setView(view),
+      onCharacterPose: (pose) => this.character?.setPose(pose),
+      onCharacterExit: () => this._exitCharacter(),
+    });
 
     try {
       this.ui.setStatus('Checking browser graphics capabilities');
       await nextFrame();
 
       this.capabilities = detectCapabilities();
-      this.decision = resolveQualityTier({
-        override: this.options.quality,
-        deviceMemory: this.capabilities.deviceMemory,
-        hardwareConcurrency: this.capabilities.hardwareConcurrency,
-        maxTextureSize: this.capabilities.maxTextureSize,
-        coarsePointer: this.capabilities.coarsePointer,
-        saveData: this.capabilities.saveData,
+
+      // Settings and save are loaded before the renderer because quality and
+      // reduced-motion preferences feed directly into tier selection.
+      this._defaultSettings = createDefaultSettings({ reducedMotion: this.capabilities.reducedMotion });
+      this.settingsStore = new SettingsStore(getBrowserStorage(), this._defaultSettings);
+      this.saveStore = new SaveStore(getBrowserStorage(), { waveCount: MISSION_WAVES.length });
+      this.settings = this.settingsStore.load();
+      this.save = this.saveStore.load();
+      this.audio = new AudioEngine({
+        masterVolume: this.settings.masterVolume,
+        sfxVolume: this.settings.sfxVolume,
       });
-      this.quality = new QualityManager(this.decision.tier, {
-        adaptive: this.options.adaptive,
-      });
+      this.ui.syncSettings(this.settings);
+      this.ui.setReducedMotion(this.settings.reducedMotion);
+      this._refreshStorageWarning(true);
+      this._refreshContinue();
+      this._decideQuality();
 
       const fallbackRequested = this.options.renderer === '2d' || !this.capabilities.webgl2;
       if (fallbackRequested) {
         const reason =
           this.options.renderer === '2d'
-            ? 'Canvas 2D compatibility preview requested by the renderer=2d option.'
+            ? 'Canvas 2D compatibility mode requested by the renderer=2d option.'
             : 'WebGL2 is not available in this browser.';
         await this._initFallback(reason);
       } else {
@@ -93,8 +146,33 @@ export class App {
 
       this._bindLifecycle();
       this._bindPointer();
+      this._bindFullscreen();
+
+      this.input = new Input(this.doc, this.ui.viewport, {
+        onPauseRequest: (reason) => {
+          if (this.screen === 'playing') this.pauseGame(reason);
+        },
+        onLockChange: (locked) => {
+          this.ui.setPointerLocked(locked);
+        },
+      });
+      this._touchMode = this._resolveTouchMode();
+      this.input.setTouchMode(this._touchMode);
+      this.ui.setTouchMode(this._touchMode);
+
       window.addEventListener('resize', this._onResize, { passive: true });
       window.addEventListener('orientationchange', this._onResize, { passive: true });
+      window.addEventListener('pointerdown', this._onFirstGesture, { once: true, passive: true });
+      window.addEventListener('keydown', this._onFirstGesture, { once: true });
+
+      if (this.options.debug) {
+        // Development-only inspection handle (?debug=stats or ?debug=character) used by smoke tests.
+        window.__INCURSION_DEBUG__ = this;
+      }
+      if (this.options.debug === 'stats') {
+        this.ui.setDebugVisible(true);
+        this.doc.getElementById('app')?.classList.add('is-debug');
+      }
 
       this.loop = new GameLoop(this._onFrame);
       this.state = 'running';
@@ -103,9 +181,47 @@ export class App {
 
       this.ui.markReady();
       this.loop.start();
+
+      if (this.options.debug === 'character') {
+        if (this.mode === 'webgl') {
+          this._enterCharacter();
+        } else {
+          this._enterMenu();
+          this.ui.showNotice(
+            'Character inspection needs WebGL2 and is unavailable in Canvas 2D compatibility mode.',
+            { duration: 6000 },
+          );
+        }
+      } else {
+        this._enterMenu();
+      }
     } catch (error) {
       this._fail(error);
     }
+  }
+
+  _onFirstGesture() {
+    this.audio?.unlock();
+  }
+
+  _onSound(kind) {
+    if (!this.audio) return;
+    this.audio.unlock();
+    if (kind === 'menu') this.audio.playMenu();
+    else this.audio.playUi();
+  }
+
+  _decideQuality() {
+    const settingQuality = this.settings.quality !== 'auto' ? this.settings.quality : null;
+    this.decision = resolveQualityTier({
+      override: this.options.quality || settingQuality,
+      deviceMemory: this.capabilities.deviceMemory,
+      hardwareConcurrency: this.capabilities.hardwareConcurrency,
+      maxTextureSize: this.capabilities.maxTextureSize,
+      coarsePointer: this.capabilities.coarsePointer,
+      saveData: this.capabilities.saveData,
+    });
+    this.quality = new QualityManager(this.decision.tier, { adaptive: this.options.adaptive });
   }
 
   async _initWebGL() {
@@ -115,11 +231,11 @@ export class App {
     const renderer = createRenderer(this.ui.viewport, this.quality.profile);
     this.renderer = renderer;
 
-    this.ui.setStatus('Generating planetary preview');
+    this.ui.setStatus('Building orbital backdrop');
     await nextFrame();
 
     this.scene = new DevScene(renderer, this.quality.profile, {
-      reducedMotion: this.capabilities.reducedMotion,
+      reducedMotion: this.settings.reducedMotion,
     });
     this.mode = 'webgl';
     this._attachContextEvents(renderer.domElement);
@@ -139,7 +255,7 @@ export class App {
     await nextFrame();
 
     this.fallback = new CanvasFallback(this.ui.fallbackCanvas, {
-      reducedMotion: this.capabilities.reducedMotion,
+      reducedMotion: this.settings.reducedMotion,
     });
     this.mode = 'fallback';
     this._resizeNow();
@@ -153,6 +269,8 @@ export class App {
     this._refreshTelemetry();
   }
 
+  // ---- Event wiring ---------------------------------------------------------
+
   _bindLifecycle() {
     this.doc.addEventListener('visibilitychange', this._onVisibilityChange);
   }
@@ -161,6 +279,43 @@ export class App {
     window.addEventListener('pointermove', this._onPointerMove, { passive: true });
     window.addEventListener('pointerleave', this._onPointerReset, { passive: true });
     window.addEventListener('blur', this._onPointerReset);
+  }
+
+  _bindFullscreen() {
+    this.doc.addEventListener('fullscreenchange', this._onFullscreenChange);
+    const supported = Boolean(this.doc.fullscreenEnabled || this.doc.documentElement?.requestFullscreen);
+    this.ui.setFullscreen(Boolean(this.doc.fullscreenElement), supported);
+  }
+
+  _onFullscreenChange() {
+    const supported = Boolean(this.doc.fullscreenEnabled || this.doc.documentElement?.requestFullscreen);
+    this.ui.setFullscreen(Boolean(this.doc.fullscreenElement), supported);
+    this._onResize();
+  }
+
+  _onFullscreen() {
+    const supported = Boolean(this.doc.fullscreenEnabled || this.doc.documentElement?.requestFullscreen);
+    if (!supported) {
+      this.ui.setFullscreen(false, false);
+      return;
+    }
+    try {
+      if (this.doc.fullscreenElement) {
+        const exit = this.doc.exitFullscreen?.bind(this.doc);
+        const result = exit?.();
+        if (result && typeof result.catch === 'function') result.catch(() => {});
+      } else {
+        const request = this.doc.documentElement.requestFullscreen?.bind(this.doc.documentElement);
+        const result = request?.();
+        if (result && typeof result.catch === 'function') {
+          result.catch(() => {
+            this.ui.showNotice('Fullscreen request was declined by the browser.', { duration: 3600 });
+          });
+        }
+      }
+    } catch {
+      this.ui.showNotice('Fullscreen is not available in this browser context.', { duration: 3600 });
+    }
   }
 
   _attachContextEvents(canvas) {
@@ -190,6 +345,7 @@ export class App {
     event.preventDefault();
     if (this.contextLost) return;
     this.contextLost = true;
+    if (this.screen === 'playing') this.pauseGame('context');
     this.loop?.stop();
     this.ui.showNotice('Graphics context interrupted. Waiting for the browser to restore rendering…');
   }
@@ -206,6 +362,8 @@ export class App {
 
   _onVisibilityChange() {
     if (this.doc.hidden) {
+      // Hidden tabs never keep simulating combat: pause before stopping the loop.
+      if (this.screen === 'playing') this.pauseGame('hidden');
       this.loop?.stop();
       return;
     }
@@ -221,6 +379,7 @@ export class App {
     this._resizeRaf = requestAnimationFrame(() => {
       this._resizeRaf = 0;
       if (this.state !== 'running' || this.contextLost) return;
+      this._syncTouchMode();
       this._resizeNow();
       this._resetFrameCounters();
       this._refreshTelemetry();
@@ -230,6 +389,7 @@ export class App {
   _resetFrameCounters() {
     this._fpsFrames = 0;
     this._fpsTime = 0;
+    this._telemetryClock = 0;
   }
 
   _resizeNow() {
@@ -238,9 +398,14 @@ export class App {
     const dpr = window.devicePixelRatio || 1;
     this._viewport = { width, height, dpr };
 
-    if (this.mode === 'webgl' && this.renderer && this.scene) {
+    if (this.mode === 'webgl' && this.renderer) {
       this._size = applyRendererResolution(this.renderer, this.quality, width, height, dpr);
-      this.scene.resize(width, height);
+      if (this.scene) this.scene.resize(width, height);
+      if (this.character) this.character.resize(width, height);
+      if (this.game) {
+        this.game.resize(width, height);
+        this.game.effects.setViewportHeight(this.renderer.domElement.height);
+      }
     } else if (this.mode === 'fallback' && this.fallback) {
       this.fallback.resize(width, height, dpr);
       this._size = {
@@ -255,29 +420,479 @@ export class App {
     if (this.mode !== 'webgl' || !this.renderer) return;
     const { width, height, dpr } = this._viewport;
     this._size = applyRendererResolution(this.renderer, this.quality, width, height, dpr);
+    if (this.game) this.game.effects.setViewportHeight(this.renderer.domElement.height);
   }
 
+  // ---- Touch detection ------------------------------------------------------
+
+  _resolveTouchMode() {
+    if (this._touchOverride !== undefined) return this._touchOverride;
+    if (this.capabilities?.coarsePointer) return true;
+    const maxTouch = typeof navigator !== 'undefined' ? Number(navigator.maxTouchPoints) || 0 : 0;
+    if (maxTouch <= 0) return false;
+    let hoverNone = false;
+    try {
+      hoverNone = window.matchMedia('(hover: none)').matches;
+    } catch {
+      hoverNone = false;
+    }
+    // Hybrid touch laptops keep mouse/keyboard controls; phones and tablets get touch UI.
+    return hoverNone || window.innerWidth <= 900;
+  }
+
+  _syncTouchMode() {
+    if (!this.input) return;
+    const next = this._resolveTouchMode();
+    if (next === this._touchMode) return;
+    this._touchMode = next;
+    this.input.setTouchMode(next);
+    this.ui.setTouchMode(next);
+  }
+
+  // ---- Settings & persistence ----------------------------------------------
+
+  _refreshStorageWarning(announce = false) {
+    const warnings = [];
+    if (this.settingsStore?.warning) warnings.push(this.settingsStore.warning);
+    if (this.saveStore?.warning) warnings.push(this.saveStore.warning);
+    const text = warnings.join(' ');
+    this.ui.setSettingsWarning(text || null);
+    if (announce && text) this.ui.showNotice(text, { duration: 5200 });
+  }
+
+  _refreshContinue() {
+    this.ui.setContinue(canContinue(this.save), this.save?.checkpoint || null);
+  }
+
+  _persistSave(next) {
+    const candidate = { ...createEmptySave(), ...next, version: SAVE_VERSION };
+    const saved = this.saveStore.save(candidate);
+    this.save = saved || candidate;
+    this._refreshContinue();
+    this._refreshStorageWarning(false);
+    return this.save;
+  }
+
+  _applyReducedMotion() {
+    const reduced = Boolean(this.settings.reducedMotion);
+    this.ui.setReducedMotion(reduced);
+    if (this.scene) this.scene.reducedMotion = reduced;
+    if (this.fallback) this.fallback.reducedMotion = reduced;
+    if (this.character) this.character.setReducedMotion(reduced);
+    if (this.game) this.game.setReducedMotion(reduced);
+  }
+
+  _onSettingChange(key, value) {
+    const previousQuality = this.settings.quality;
+    this.settings = this.settingsStore.save({ ...this.settings, [key]: value });
+    this.ui.syncSettings(this.settings);
+    this._refreshStorageWarning(false);
+
+    if (key === 'masterVolume' || key === 'sfxVolume') {
+      this.audio?.setVolumes({
+        masterVolume: this.settings.masterVolume,
+        sfxVolume: this.settings.sfxVolume,
+      });
+    }
+    if (key === 'reducedMotion') this._applyReducedMotion();
+    if (key === 'quality') {
+      // An explicit in-app choice supersedes a diagnostic ?quality= URL override.
+      if (this.options.quality) this.options.quality = null;
+      if (this.settings.quality !== previousQuality) this._onQualityPreferenceChanged();
+    }
+  }
+
+  async _onQualityPreferenceChanged() {
+    if (this.mode !== 'webgl' || this._qualityRebuilding) return;
+    const previousTier = this.quality?.tier;
+    this._decideQuality();
+    if (!this.quality || this.quality.tier === previousTier) return;
+
+    this._qualityRebuilding = true;
+    try {
+      await this._rebuildRenderer();
+    } catch (error) {
+      console.error('[INCURSION 2227] Quality rebuild failed:', error);
+      this._fail(error);
+    } finally {
+      this._qualityRebuilding = false;
+    }
+  }
+
+  /** Swaps the WebGL canvas (antialias differs per tier) and rebuilds live resources. */
+  _resetViewportCanvas() {
+    const old = this.ui.viewport;
+    const next = this.doc.createElement('canvas');
+    next.id = 'viewport';
+    next.className = 'viewport';
+    next.setAttribute('aria-label', old?.getAttribute('aria-label') || 'INCURSION 2227 real-time 3D scene');
+    if (old && old.parentNode) old.replaceWith(next);
+    else this.ui.app?.prepend(next);
+    this.ui.viewport = next;
+    this.input?.setCanvas(next);
+  }
+
+  async _rebuildRenderer() {
+    const prevScreen = this.screen;
+    const prevModal = this.ui.activePanel;
+    const wasPaused = prevScreen === 'paused';
+    const inRun = prevScreen === 'playing' || prevScreen === 'paused';
+    const checkpoint = this.game?.waveCheckpoint ? { ...this.game.waveCheckpoint } : null;
+    const characterPose = this.character?.poseMode || null;
+
+    this.loop?.stop();
+    this._teardownCharacter();
+    this._teardownGame();
+    this._disposeWebGL();
+    this._resetViewportCanvas();
+    await this._initWebGL();
+    this._resizeNow();
+
+    if (prevScreen === 'character') {
+      this._enterCharacter();
+      if (characterPose) this.character?.setPose(characterPose);
+      this.ui.showNotice('Graphics quality changed. Character viewer rebuilt.', { duration: 3200 });
+    } else if (inRun) {
+      try {
+        this._createGame(checkpoint);
+      } catch (error) {
+        console.error('[INCURSION 2227] Could not rebuild mission after quality change:', error);
+        this._teardownGame();
+        this._setScreen('menu');
+      }
+      if (this.game) {
+        if (wasPaused) {
+          this.game.setPaused(true);
+          this.audio?.setPaused(true);
+          this.input?.setEnabled(false);
+          this.ui.setPauseReason('quality');
+          this._setScreen('paused');
+          if (prevModal) this.ui.openPanel(prevModal);
+        } else {
+          this.ui.setScreen('playing');
+          this.screen = 'playing';
+          this._resumeIntoPlay();
+        }
+        this.ui.showNotice(
+          'Graphics quality changed — the current wave restarted from its checkpoint.',
+          { duration: 4200 },
+        );
+      }
+    } else {
+      this._setScreen('menu');
+      if (prevModal) this.ui.openPanel(prevModal);
+    }
+
+    if (this.state === 'running' && !this.contextLost && !this.doc.hidden) {
+      this._resetFrameCounters();
+      this.loop?.start();
+    }
+  }
+
+  // ---- Screens & mission flow ----------------------------------------------
+
+  _setScreen(screen) {
+    this.screen = screen;
+    this.ui.setScreen(screen);
+  }
+
+  _enterMenu() {
+    this._teardownGame();
+    this._teardownCharacter();
+    this.input?.setEnabled(false);
+    this.audio?.setPaused(false);
+    this.audio?.updateDroneHum(false, 0);
+    this._refreshContinue();
+    this._setScreen('menu');
+  }
+
+  _onPlay() {
+    if (this.mode !== 'webgl') {
+      this.ui.showNotice(
+        'FIRST CONTACT needs WebGL2. This browser is showing the Canvas 2D orbital compatibility backdrop only.',
+        { duration: 5600 },
+      );
+      return;
+    }
+    this._startMission(null);
+  }
+
+  _onContinue() {
+    if (this.mode !== 'webgl') return;
+    if (!canContinue(this.save)) {
+      this._refreshContinue();
+      this.ui.showNotice('No valid unfinished checkpoint is stored in this browser.', { duration: 3600 });
+      return;
+    }
+    this._startMission({ ...this.save.checkpoint });
+  }
+
+  _startMission(checkpoint) {
+    this.audio?.unlock();
+    this._syncTouchMode();
+    this._teardownCharacter();
+    this._teardownGame();
+    try {
+      this._createGame(checkpoint);
+    } catch (error) {
+      console.error('[INCURSION 2227] Mission start failed:', error);
+      this._teardownGame();
+      this._enterMenu();
+      this.ui.showNotice(
+        'The mission could not start on this device. Try Low graphics quality or a WebGL2-capable browser.',
+        { duration: 6000 },
+      );
+      return;
+    }
+    this._resumeIntoPlay();
+  }
+
+  _createGame(checkpoint) {
+    this.game = new GameSession(this.renderer, this.quality.profile, {
+      input: this.input,
+      audio: this.audio,
+      settings: this.settings,
+      getSettings: () => this.settings,
+      reducedMotion: this.settings.reducedMotion,
+      checkpoint: checkpoint || null,
+      onWaveStart: (info) => this._onWaveStart(info),
+      onWaveClear: (info) => this._onWaveClear(info),
+      onCheckpoint: (cp) => this._onCheckpoint(cp),
+      onResult: (result, meta) => this._handleResult(result, meta),
+    });
+    this.game.resize(this._viewport.width, this._viewport.height);
+  }
+
+  /** Shared hand-off from pause/results/start into live simulation. */
+  _resumeIntoPlay() {
+    if (!this.game) return;
+    this.audio?.unlock();
+    this.audio?.setPaused(false);
+    this.game.setPaused(false);
+    this._setScreen('playing');
+    this.input?.resetHeld();
+    this.input?.setEnabled(true);
+    this._resetFrameCounters();
+    if (this.input && !this.input.touchMode) this.input.requestPointerLock();
+  }
+
+  _onWaveStart(info) {
+    this.ui.showBanner({
+      kicker: `${info.label} / ${String(info.count).padStart(2, '0')}`,
+      title: info.title,
+      copy: info.brief,
+      tone: 'wave',
+      duration: 2900,
+    });
+  }
+
+  _onWaveClear(info) {
+    if (info.victory) {
+      this.ui.showBanner({
+        kicker: 'Final wave neutralised',
+        title: 'Sector secure',
+        copy: 'Stand by for mission debrief.',
+        tone: 'clear',
+        duration: 1400,
+      });
+    } else {
+      this.ui.showBanner({
+        kicker: 'Sector clear',
+        title: 'Next wave inbound',
+        copy: 'Re-arm and hold the plaza.',
+        tone: 'clear',
+        duration: 1900,
+      });
+    }
+  }
+
+  _onCheckpoint(checkpoint) {
+    const base = this.save || createEmptySave();
+    this._persistSave({
+      ...base,
+      version: SAVE_VERSION,
+      completed: false,
+      checkpoint: { ...checkpoint },
+    });
+  }
+
+  _handleResult(result, meta) {
+    const prev = this.save || createEmptySave();
+    const summary = {
+      outcome: result.outcome,
+      timeSeconds: result.timeSeconds,
+      enemiesDefeated: result.enemiesDefeated,
+      healthRemaining: result.healthRemaining,
+      score: result.score,
+    };
+    const next =
+      result.outcome === 'victory'
+        ? {
+            ...prev,
+            version: SAVE_VERSION,
+            completed: true,
+            checkpoint: null,
+            bestScore: Math.max(Number(prev.bestScore) || 0, Math.round(result.score)),
+            lastResult: summary,
+          }
+        : {
+            ...prev,
+            version: SAVE_VERSION,
+            completed: false,
+            checkpoint: meta.checkpoint ? { ...meta.checkpoint } : prev.checkpoint || null,
+            lastResult: summary,
+          };
+    this._persistSave(next);
+    const storageAvailable = Boolean(this.saveStore?.available && !this.saveStore.warning);
+
+    this.input?.setEnabled(false);
+    this.audio?.setPaused(false);
+    this.ui.showResult(result, {
+      ...meta,
+      totalEnemies: totalEnemiesInWaves(MISSION_WAVES),
+      bestScore: this.save.bestScore,
+      storageAvailable,
+    });
+    this._setScreen('result');
+    this.ui.focusPrimary('result');
+  }
+
+  // ---- Pause / resume / retry / reply ---------------------------------------
+
+  pauseGame(reason = 'pause') {
+    if (this.screen !== 'playing' || !this.game) return;
+    this.game.setPaused(true);
+    this.input?.setEnabled(false);
+    this.audio?.setPaused(true);
+    this.ui.setPauseReason(reason);
+    this._setScreen('paused');
+    this.ui.focusPrimary('paused');
+  }
+
+  resumeGame() {
+    if (this.screen !== 'paused' || !this.game) return;
+    this._resumeIntoPlay();
+  }
+
+  _restartCheckpoint() {
+    if (!this.game || this.mode !== 'webgl') return;
+    this.game.retryCheckpoint();
+    this._resumeIntoPlay();
+  }
+
+  _replayMission() {
+    if (!this.game || this.mode !== 'webgl') return;
+    this.game.restartMission();
+    this._resumeIntoPlay();
+  }
+
+  _retryFromResult() {
+    if (!this.game || this.mode !== 'webgl') return;
+    this.game.retryCheckpoint();
+    this._resumeIntoPlay();
+  }
+
+  _returnToMenu() {
+    this.audio?.setPaused(false);
+    this._enterMenu();
+  }
+
+  // ---- Character viewer (dev-only) -----------------------------------------
+
+  _enterCharacter() {
+    if (this.mode !== 'webgl') {
+      this._enterMenu();
+      this.ui.showNotice(
+        'Character inspection needs WebGL2 and is unavailable in Canvas 2D compatibility mode.',
+        { duration: 5600 },
+      );
+      return;
+    }
+    this._teardownGame();
+    this._teardownCharacter();
+    this.input?.setEnabled(false);
+    this.audio?.setPaused(false);
+    this.character = new CharacterViewer(this.renderer, this.quality.profile, {
+      reducedMotion: this.settings.reducedMotion,
+    });
+    this.character.resize(this._viewport.width, this._viewport.height);
+    this.ui.setCharacterState({ view: 'front', pose: 'idle' });
+    this._setScreen('character');
+    this.ui.focusPrimary('character');
+  }
+
+  _exitCharacter() {
+    this._teardownCharacter();
+    this._enterMenu();
+  }
+
+  // ---- Resource teardown -----------------------------------------------------
+
+  _teardownGame() {
+    this.input?.setEnabled(false);
+    this.input?.resetHeld();
+    if (this.game) {
+      try {
+        this.game.dispose();
+      } catch (error) {
+        console.warn('[INCURSION 2227] Game session disposal issue:', error);
+      }
+      this.game = null;
+    }
+    this.audio?.updateDroneHum(false, 0);
+  }
+
+  _teardownCharacter() {
+    if (!this.character) return;
+    try {
+      this.character.dispose();
+    } catch (error) {
+      console.warn('[INCURSION 2227] Character viewer disposal issue:', error);
+    }
+    this.character = null;
+  }
+
+  // ---- Frame loop ------------------------------------------------------------
+
   _onFrame(dt, _now) {
-    if (this.state !== 'running' || this.contextLost) return;
+    if (this.state !== 'running' || this.contextLost || this._qualityRebuilding) return;
 
     try {
       this._elapsed += dt;
+      let renderedWhat = 'backdrop';
 
-      if (this.mode === 'webgl' && this.renderer && this.scene) {
-        this.scene.update(dt, this._elapsed);
-        if (this.quality.recordFrame(dt)) {
-          this._applyAdaptiveResolution();
+      if (this.screen === 'character' && this.character && this.renderer) {
+        this.character.update(dt);
+        this.character.render(this.renderer);
+        renderedWhat = 'character';
+      } else if (
+        (this.screen === 'playing' || this.screen === 'paused' || this.screen === 'result') &&
+        this.game
+      ) {
+        if (this.screen === 'playing') {
+          this.game.update(dt);
+          if (this.screen === 'playing') this.ui.updateHud(this.game.getHudState());
         }
+        this.renderer.render(this.game.scene, this.game.camera);
+        renderedWhat = 'mission';
+      } else if (this.mode === 'webgl' && this.renderer && this.scene) {
+        this.scene.update(dt, this._elapsed);
         this.scene.render(this.renderer);
       } else if (this.mode === 'fallback' && this.fallback) {
         this.fallback.update(dt);
         this.fallback.render();
+        renderedWhat = 'fallback';
+      }
+
+      if (this.mode === 'webgl' && this.quality.recordFrame(dt)) {
+        this._applyAdaptiveResolution();
       }
 
       if (dt > 0) {
         this._fpsFrames += 1;
         this._fpsTime += dt;
         this._telemetryClock += dt;
+        this._debugClock += dt;
         if (this._fpsTime >= 0.5) {
           this._displayFps = this._fpsFrames / this._fpsTime;
           this._fpsFrames = 0;
@@ -287,6 +902,10 @@ export class App {
           this._telemetryClock = 0;
           this._refreshTelemetry();
         }
+        if (this.options.debug === 'stats' && this._debugClock >= 0.2) {
+          this._debugClock = 0;
+          this._refreshDebugReadout(renderedWhat);
+        }
       }
     } catch (error) {
       this._fail(error);
@@ -295,29 +914,44 @@ export class App {
 
   _refreshTelemetry() {
     if (!this.ui) return;
-    const resolution = this._size
-      ? `${this._size.renderWidth} × ${this._size.renderHeight}`
-      : '—';
-    this.ui.updateTelemetry({
-      resolution,
-      fps: this._displayFps,
-    });
+    const resolution = this._size ? `${this._size.renderWidth} × ${this._size.renderHeight}` : '—';
+    this.ui.updateTelemetry({ resolution, fps: this._displayFps });
+  }
+
+  _refreshDebugReadout(renderedWhat) {
+    const fps = this._displayFps ? `${Math.round(this._displayFps)} fps` : 'measuring';
+    const res = this._size ? `${this._size.renderWidth}×${this._size.renderHeight}` : '—';
+    const lines = [
+      `${fps} · ${res} · tier ${this.quality.tier} · scale ${this.quality.renderScale.toFixed(2)} · ${renderedWhat}`,
+    ];
+    if (this.game && (this.screen === 'playing' || this.screen === 'paused' || this.screen === 'result')) {
+      const info = this.game.getDebugInfo();
+      lines.push(`wave ${info.wave} · ${info.sim}`);
+      lines.push(`player ${info.player}`);
+      lines.push(`vitals ${info.hp}`);
+    }
+    this.ui.setDebugReadout(lines);
   }
 
   _disposeWebGL() {
     this._detachContextEvents();
     if (this.scene) {
-      this.scene.dispose();
+      try {
+        this.scene.dispose();
+      } catch (error) {
+        console.warn('[INCURSION 2227] Backdrop disposal issue:', error);
+      }
       this.scene = null;
     }
     if (this.renderer) {
-      this.renderer.dispose();
+      const renderer = this.renderer;
+      this.renderer = null;
       try {
-        this.renderer.forceContextLoss();
+        renderer.dispose();
+        renderer.forceContextLoss();
       } catch {
         // Context may already be gone.
       }
-      this.renderer = null;
     }
     this.mode = 'none';
   }
@@ -326,12 +960,13 @@ export class App {
     if (this.state === 'error') return;
     this.state = 'error';
     this.loop?.stop();
-    console.error('[INCURSION 2227] Preview error:', error);
+    console.error('[INCURSION 2227] Application error:', error);
     const name = error && error.name ? String(error.name) : '';
+    const message = String(error?.message || '');
     const friendly =
-      name === 'RendererUnavailableError' || /Canvas 2D|WebGL2/i.test(String(error?.message || ''))
-        ? 'This browser could not start the WebGL2 renderer or the Canvas 2D fallback. Update the browser or enable hardware acceleration, then reload the preview.'
-        : 'An unexpected error interrupted the preview. Reload to try again.';
+      name === 'RendererUnavailableError' || /Canvas 2D|WebGL2|context/i.test(message)
+        ? 'This browser could not start the WebGL2 renderer or the Canvas 2D fallback. Update the browser or enable hardware acceleration, then reload.'
+        : 'An unexpected error interrupted the game. Reload to try again.';
     this.ui?.showError(friendly);
   }
 }

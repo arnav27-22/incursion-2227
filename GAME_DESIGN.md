@@ -1,6 +1,6 @@
 # Game Design
 
-> **Status: design proposal — not implemented.** Phase 0 contains no gameplay, player controller, enemies, missions or progression. This document aligns Phase 1 and later work; every mechanic below must be treated as planned until code, tests and `STATUS.md` say otherwise.
+> **Status: Phase 1 implemented; campaign and orbital sections are proposals.** *FIRST CONTACT* — the playable mission described in §3.1 and §6.1 — exists in code (`docs/js/game/`) and is verified in `STATUS.md` and `TESTING.md`. Everything else in this document (campaign missions, orbital mode, melee, additional enemies, progression) is planned and must not be described as implemented until code, tests and `STATUS.md` say so.
 
 ## 1. High concept
 
@@ -20,23 +20,39 @@
 
 ## 3. Player fantasy and controls
 
-### 3.1 Ground mode (planned, Phase 1)
+### 3.1 Ground mode (implemented in Phase 1 — *FIRST CONTACT*)
 
-A responsive over-the-shoulder action camera with movement relative to the camera, a strong sense of weight and a compact verb set.
+Fixed bindings shown in the in-game Controls panel. Keyboard + mouse, or touch.
 
-| Verb | Proposed keyboard + mouse | Proposed touch | Purpose |
+| Verb | Keyboard + mouse | Touch | Purpose |
 | --- | --- | --- | --- |
-| Move | `W A S D` | Left virtual stick | Camera-relative movement |
-| Camera | Mouse | Drag right side | Orbit/look with soft recenter |
-| Sprint / boost | `Shift` | Sprint button | Close distance, evade, traverse |
-| Dodge | `Space` + direction | Dodge button | Short i-frames, reposition |
-| Jump / hover | `Space` | Jump button | Verticality; hover recovery if approved |
-| Light melee | Left mouse | Attack button | Fast combo, closes distance |
-| Pulse ranged | Right mouse | Aim/attack button | Mid-range pressure, energy use |
-| Lock / focus | `Tab` or middle mouse | Lock button | Keeps target readable; enables strafing |
-| Pause | `Esc` | Pause icon | Pause, settings, quit to title |
+| Move | `W A S D` or arrow keys | Left joystick (push to edge to sprint) | Camera-relative movement |
+| Camera | Mouse click-to-lock (when granted) or drag to look | Drag on the right side of the scene | Third-person orbit camera with boom collision avoidance and recenter (`R`) |
+| Fire | Left mouse (hold) | FIRE button (hold) | VK-7 hitscan pulse rifle |
+| Aim | Right mouse (hold) | — | Zoomed camera (FOV 64 → 46) and tighter spread |
+| Sprint | `Shift` | Joystick at outer edge | 7.2 m/s instead of 4.4 m/s walk |
+| Jump | `Space` | JUMP button | Jump (7.4 m/s launch, 21 m/s² gravity) |
+| Dodge | `F` | — | Short burst (12.5 m/s, 0.22 s, 0.85 s cooldown) with 0.34 s invulnerability |
+| Energy shield | `E` (hold) | SHIELD button (hold) | Absorbs incoming damage while draining energy |
+| Shockwave | `Q` | SHOCK button | Radial burst around AEGIS-7 |
+| Recenter camera | `R` | — | Swing camera behind the character |
+| Pause | `Esc` or `P` | Pause button | Pause menu; `Esc` also closes panels/resumes |
 
-Final bindings are a Phase 1 decision and must be displayed only when functional and remappable or clearly fixed.
+Not implemented in Phase 1: melee/blade combat, target lock-on/tab lock, mouse-wheel/key remapping, gamepad input, difficulty presets. Touch has optional aim assist (on by default) instead of target lock.
+
+### 3.1.1 Phase 1 combat numbers (source of truth: `PlayerState.js`, `GameSession.js`, `DroneBrain.js`, `Mission.js`)
+
+| System | Implemented rule |
+| --- | --- |
+| Health | Max 100; reduced by unshielded hits; no regeneration during the mission. |
+| Energy | Max 100; regenerates 22/s after a 0.65 s delay when the shield is not raised. Rifle shots cost 4 energy and are refused when drained. |
+| Shield | Capacity 50; absorbing damage costs 0.3 energy per point absorbed; holding the shield raised drains 9 energy/s; capacity regenerates 14/s after 2.8 s without damage (not while raised); collapses cleanly when shield or energy reaches zero. |
+| VK-7 Pulse Rifle | 20 damage per shot, 0.16 s cooldown, 72 m range, hitscan, tighter spread while aiming. |
+| Shockwave | 25 energy, 6 s cooldown, 45 damage to drones within 7.2 m. |
+| Incursion Drone (basic) | 60 HP, 4.4 m/s, preferred range 10.5 m, 12 damage, 1.95 s attack cooldown, 0.32 s aim, 0.8 s telegraph, 22 m/s projectile, 100 score. |
+| Reinforced Incursion Drone | 160 HP, 3.3 m/s, preferred range 9.0 m, 18 damage, 2.25 s attack cooldown, 1.0 s telegraph, 26 m/s projectile, 250 score. |
+| Damage resolution | Each enemy hit carries an id; a hit is applied once. Shield absorbs before health. Directional indicators show the incoming side. |
+| Checkpoints | Written at the start of each wave; kept on return-to-menu and on defeat; cleared on victory. |
 
 ### 3.2 Orbital mode (planned, Phase 2)
 
@@ -49,53 +65,81 @@ The same AEGIS-7 uses its twin compact propulsion engines for bounded free-fligh
 
 ## 4. Core loop
 
-1. **Read** — scan threats, objectives and civilian/research assets at risk.
-2. **Move** — close distance, gain height or line of sight, use boost/dodge and cover where appropriate.
-3. **Commit** — choose melee strings, pulse fire or an energy ability against a targeted threat.
-4. **Manage** — balance health, energy/heat and cooldowns; disengage or dodge after telegraphs.
-5. **Advance** — clear a wave or objective, trigger a checkpoint and a short cinematic beat.
-6. **Retry** — on failure, quick retry from the latest checkpoint (target under 2 seconds to control) without a full page reload.
+### 4.1 Implemented in Phase 1
+
+1. **Read** — the menu states the mission; in play the HUD shows the wave objective, hostiles remaining and mission clock, and drones telegraph before firing.
+2. **Move** — close distance, strafe, sprint, jump, dodge through or out of telegraphed shots, and use the plaza cover (buildings, barriers, parked vehicles block movement and line of sight).
+3. **Commit** — fire the hitscan pulse rifle, raise the energy shield or spend 25 energy on the shockwave.
+4. **Manage** — balance health, shield capacity, energy, fire cost and the 6 s shockwave cooldown.
+5. **Advance** — clear a wave (checkpoint saved at the start of the next one), finish Wave 3 and view the result with time, health, score and save status.
+6. **Retry** — on defeat, **Retry Checkpoint** reloads the saved wave start with one press and no page reload; **Replay Mission** restarts Wave 1 in place.
+
+### 4.2 Planned for later phases
+
+- **Choose** — melee strings, additional abilities and upgrades against a wider enemy roster.
+- **Cinematic beats** — a short ground-to-orbit transition and staged story moments inside the same engine.
 
 ## 5. Combat design
 
 ### 5.1 Damage and resources
 
-- **Integrity (health):** starts at 100; regenerates only in safe segments or via checkpoints. No random loot drops.
-- **Core energy:** powers boost, pulse shots and abilities; regenerates over time when not using energy actions.
-- **Heat / overcharge (provisional):** repeated pulse fire builds heat; overheating forces a short vent. Only add this if playtests show it improves decisions in Phase 1; otherwise keep energy alone.
-- **i-frames:** dodge has a short, explicit invulnerability window with a clear visual/audio cue.
+- **Health:** 100; no mid-mission regeneration (checkpoints restore the saved values).
+- **Energy:** 100; powers rifle shots (4 each), the raised shield (9/s plus 0.3 per absorbed point) and shockwave (25). Regenerates after a short delay when not shielding.
+- **Shield capacity:** 50; absorbs damage before health, regenerates out of combat, and breaks when capacity or energy runs out. There is no separate heat/overcharge meter in Phase 1.
+- **i-frames:** dodge (`F`) grants a short explicit invulnerability window (0.34 s of a 0.22 s burst).
 
-### 5.2 Player toolkit (vertical slice)
+### 5.2 Player toolkit (Phase 1 implemented)
 
-- **Vanguard blade combo:** three-hit light melee string with forward step on the first hit; heavy finisher available only after upgrade if it earns its place.
-- **Pulse carbine:** accurate mid-range burst, ammo replaced by energy/heat. Aim assist on touch/gamepad; optional mild magnetism on desktop.
-- **Aegis burst (cooldown ability):** short-range radial stagger that reflects the cyan energy motif in the armor. Only include when a real key/button and cooldown UI exist.
-- **Boost dodge:** short directional dash with trail effect and i-frames.
+- **VK-7 pulse rifle:** hitscan mid-range fire with recoil, muzzle flash, pooled tracer/impact effects, hit marker and ammo replaced by energy. Aim zoom tightens spread.
+- **Energy shield ("aegis barrier"):** hold-to-raise cyan shield bubble that absorbs damage first; readable in HUD and audio; encourages energy management.
+- **Shockwave:** short-range radial burst (the Phase 1 form of the concept's "Aegis burst") that deals 45 damage to every drone within 7.2 m; costs 25 energy, has a 6 s cooldown shown in the HUD, and does not destroy projectiles.
+- **Dodge burst:** directional dash with afterimage/fade and brief invulnerability.
 
-### 5.3 Enemy roster (planned)
+Planned but not implemented: Vanguard blade three-hit melee combo, heavy finisher, upgrades, lock-on.
 
-| Enemy | Role | Readable telegraph | Counterplay |
-| --- | --- | --- | --- |
-| **Incursion Drone** (Phase 1) | Ranged skirmisher and first enemy | Orange aperture flash and rising tone before a slow bolt | Strafe, dodge at flash, close distance with boost, punish recovery |
-| **Breacher** (Phase 2) | Armoured melee pressure | Planted stance, cyan/white shoulder vents, overhead charge | Dodge laterally, attack rear vent, keep out of corner |
-| **Weaver** (Phase 3) | Area denial / support | Tethered rings and ground/canopy markers | Destroy nodes, break line of sight, prioritise |
-| **Warden** (Phase 2 boss/objective) | Orbital platform guardian | Segmented shield arms open before beam sweeps | Shoot exposed cores, boost through gaps |
+### 5.3 Enemy roster
 
-Enemy counts stay small and readable; encounter design emphasises positioning and timing over crowd density.
+| Enemy | Role | Readable telegraph | Counterplay | Status |
+| --- | --- | --- | --- | --- |
+| **Incursion Drone** (basic + reinforced specs) | Ranged skirmisher | Converging beam lines and pulsing crimson core during `Telegraph` (0.8 s basic / 1.0 s reinforced), then a travelling plasma bolt | Strafe, dodge, raise shield, break line of sight, shockwave when close, punish the attack/reposition window | **Implemented** |
+| **Breacher** (planned Phase 2) | Armoured melee pressure | Planted stance, cyan/white shoulder vents, overhead charge | Dodge laterally, attack rear vent, keep out of corner | Not implemented |
+| **Weaver** (planned Phase 3) | Area denial / support | Tethered rings and ground/canopy markers | Destroy nodes, break line of sight, prioritise | Not implemented |
+| **Warden** (planned boss/objective) | Orbital platform guardian | Segmented shield arms open before beam sweeps | Shoot exposed cores, boost through gaps | Not implemented |
+
+Enemy counts stay small and readable; encounter design emphasises positioning and timing over crowd density. Drones use direct steering with arena bounds and collision checks (no navigation mesh or pathfinding library).
 
 ### 5.4 Feedback
 
-- Hit-stop of 30–70 ms for melee finishers only, never for incoming damage.
-- Directional damage indicators in the HUD plus brief armor flash.
-- Distinct audio layers for player hit, enemy hit, shield/armor break and kill.
-- Camera shake and flashes respect the reduced-motion setting and can be disabled separately.
-- Death is immediate and clearly explained; retry requires one real button press and reloads only the encounter state.
+- Directional damage indicators in the HUD plus a brief damage vignette and armour/weapon audio cues.
+- Distinct audio cues for rifle fire, hit confirmation, enemy fire, impacts, shield on/hit/break, shockwave, player hit, explosion, low health and wave start.
+- Shield bubble, telegraph beams, hit markers, pooled particles/tracers and drone destruction explosions. There are no floating damage numbers; hit confirmation is the crosshair hit marker plus impact effects.
+- Camera shake and flashes respect the reduced-motion setting; shake can also be toggled separately in Settings.
+- Death is immediate and clearly explained ("AEGIS-7 SIGNAL LOST"); retry requires one real button press and relaunches only the saved wave state.
 
 ## 6. Mission structure
 
-Provisional campaign shape — four compact missions, subject to scope trimming in Phase 3:
+### 6.1 Implemented mission — *FIRST CONTACT* (Phase 1)
 
-1. **Last Light over Meridian-9 (ground).** Incursion probes breach the city; Arin defends the civilian evacuation routes around the fictional OpenAI research campus and learns the swarm is converging on the orbital defense lattice.
+One mission in a bounded 120 m × 120 m futuristic district around a fictional OpenAI research HQ (non-affiliation notice on the building and in the Mission Intel panel).
+
+| Wave | Name | Enemies | Spawn directions |
+| --- | --- | --- | --- |
+| 1 | Open assault | 2 basic drones | West and east |
+| 2 | Three-axis pressure | 3 basic drones | South, east and west |
+| 3 | Reinforced core | 1 reinforced + 2 basic drones | North (reinforced), west and east (basics) |
+
+- **Total:** 8 drones; base score 2 basics × 100 + 1 reinforced × 250 per wave totals 950.
+- **Score:** `defeated drone score + round(remaining health × 5) + max(0, 300 − floor(seconds)) × 2`.
+- **Clock:** counts mission time from mission start; checkpoints retain elapsed time, health, energy, shield, defeated score and enemies defeated.
+- **Victory:** after the last wave, results show mission time, enemies defeated (`8 / 8`), remaining health, score with breakdown, save note and best score, **Replay Mission** and **Return to Menu**. Completion is saved (`completed: true`, checkpoint cleared, best score updated).
+- **Defeat:** at zero health, **Mission Failed** results show the checkpoint state and offer **Retry Checkpoint** and **Return to Menu**; the wave checkpoint is kept.
+- Only *FIRST CONTACT* exists; no future mission is selectable or advertised as playable.
+
+### 6.2 Planned campaign shape (not implemented)
+
+Provisional campaign, subject to scope trimming in Phase 3:
+
+1. **Last Light over Meridian-9 (ground).** Incursion probes breach the city; Arin defends the civilian evacuation routes around the fictional OpenAI research campus and learns the swarm is converging on the orbital defense lattice. *FIRST CONTACT* is an early slice of this ground setting.
 2. **The Long Ascent (ground → transition).** Fight through the tether terminal and protect the launch sequence; a short interactive ascent transitions to orbit using the same character.
 3. **Ring of Ash (orbital).** Bounded orbital arena: disable relay structures, survive drone waves and face the Warden platform.
 4. **The Quiet Signal (orbital → resolution).** Enter the incursion's command structure, sever its replication order and choose what to do with the dormant probe technology.
@@ -105,34 +149,42 @@ Each mission targets roughly 5–8 minutes in the final campaign, with checkpoin
 ## 7. Progression and difficulty
 
 - **No loot boxes, gacha, shops, battle passes or multiplayer.** The game is a complete single-player browser experience.
-- **Unlocks:** mission-based unlocks only; optional upgrade nodes (e.g. +1 dodge charge, faster heat vent, wider Aegis burst) may be added in Phase 3 if they improve replay without requiring grind.
-- **Difficulty presets:** Story/Standard/Challenge adjust damage taken, telegraph timing windows and aim assist. No difficulty option is shown until implemented.
-- **Save model:** versioned `localStorage` for settings and mission checkpoints; never required for the first load. Corrupt or older saves fall back safely.
+- **Unlocks (planned):** mission-based unlocks only; optional upgrade nodes may be added in Phase 3 if they improve replay without requiring grind.
+- **Difficulty presets (planned):** Story/Standard/Challenge adjusting damage taken, telegraph timing windows and aim assist. No difficulty option is shown until implemented.
+- **Save model (implemented v1):** versioned `localStorage` keys `incursion2227.settings.v1` and `incursion2227.save.v1`; mission checkpoints, completion and best score persist in the same browser; never required for first load; corrupt or future-version data falls back safely with warnings.
 
 ## 8. User experience and interface
 
-- **Phase 0 preview:** masthead, title hero, honest preview note, telemetry dock and error/loading overlays. These are not a game menu.
-- **Future title flow:** Continue / New Incursion / Settings / Credits, each functional. Options appear only when wired.
-- **HUD (Phase 1):** integrity bar, energy/heat indicator, target reticle/lock marker, objective line, context action prompts and damage direction arcs.
-- **Pause:** resume, restart checkpoint, settings, quit to title; audio ducks and the simulation pauses.
-- **Settings:** master/music/SFX volume, quality tier, adaptive scaling, camera sensitivity, invert Y, reduced motion, screen shake, touch control opacity and layout.
-- **Accessibility:** remappable keyboard controls, hold/toggle alternatives, captions for radio dialogue, colour-independent telegraphs, scalable HUD, no flashing above three times per second and a reduced-motion mode that also calms the 3D preview.
-- **Mobile:** landscape-first combat with a clear rotate prompt only if portrait is unplayable; touch targets at least 44 CSS pixels; pause when the page is hidden.
+### 8.1 Implemented Phase 1 UI
+
+- **Main menu:** staged over the retained orbital backdrop with `INCURSION` / `2227`; functional `PLAY GAME`, `CONTINUE` (only with a valid unfinished checkpoint), `SETTINGS`, `CONTROLS`, `MISSION INTEL`, `CREDITS`. No fake buttons, loading bars or always-on debug telemetry.
+- **HUD:** Health / Shield / Energy bars, objective title and wave line, hostiles remaining, mission clock, crosshair with aiming and hit states, shockwave cooldown chip, Pause button, directional damage indicators, wave banner and contextual hints.
+- **Pause:** Resume, Settings, Restart Checkpoint, Return to Menu; simulation freezes, audio mutes; honest copy about visibility pause and context loss.
+- **Results:** victory and defeat overlays with real mission time, enemies defeated, remaining health, score breakdown, save note, and the appropriate Replay/Retry/Return actions.
+- **Settings:** Graphics quality (`auto`/`low`/`medium`/`high`), Master and SFX volume, Look sensitivity (0.25–3), Camera shake, Reduced motion, Touch aim assist, Fullscreen. Changing quality in-mission rebuilds the renderer and restarts the current wave from its checkpoint (stated in the panel).
+- **Controls:** lists only implemented keyboard/mouse and touch bindings and notes that gamepads are not supported in Phase 1.
+- **Mission Intel:** names *FIRST CONTACT*, the three waves / eight drones, the fictional non-affiliation notice and the storage keys.
+- **Credits:** accurate attribution (Arnav Pagare; OpenCode DeepSeek V4.1 Flash) and third-party notices.
+- **Debug telemetry:** only with `?debug=stats` or `?debug=1`; hidden on touch layouts.
+
+### 8.2 Planned UX work
+
+- Remappable keyboard controls, hold/toggle alternatives, captions for radio dialogue, colour-independent telegraph checks, scalable HUD, screen-reader audit and an invert-Y option if playtests ask for it.
+- Landscape-first combat on larger phones with a clear rotate prompt only if a device is genuinely unplayable in portrait; all touch targets at least 44 CSS pixels; pause when the page is hidden (already implemented).
 
 ## 9. Audio direction
 
 - **Palette:** cold synthetic space ambience, warm brass/ivory UI confirmation tones, orange/copper accents for danger, cyan/glassy shimmer for player energy.
-- **Implementation:** Web Audio only, unlocked on a real user gesture. Procedural synthesis and original/commissioned samples; no unlicensed music.
-- **Mix:** separate music and SFX buses, master compressor/limiter, pause-aware ducking and volume controls. Silent autoplay is an error state, not a blocker to rendering.
-- **Music:** layered ambient pads and percussive pulses that intensify by encounter state; avoid a single large audio download on Low tier.
+- **Implementation (Phase 1):** Web Audio only, unlocked on a real user gesture; original runtime synthesis using oscillators, gain envelopes and filtered noise buffers — **no audio files, samples, music or voice**. Master/SFX buses, paused mute and volume controls exist.
+- **Planned:** music layers and radio cues when an audio pass is scheduled; procedural synthesis stays the default for compactness, with any samples original/licensed and recorded in `CREDITS.md`. Silent autoplay is an error state, not a blocker to rendering.
 
 ## 10. Technical design constraints
 
-- Browser ES modules + Three.js; no engine swap.
-- Renderer, simulation and UI remain separable so combat logic can be unit-tested in Node without WebGL.
-- Low tier targets 30 fps at capped internal resolution; Medium 45; High 60. Figures are targets until measured on real hardware.
-- Procedural or compact assets; lazy-load mission content; keep initial path small.
-- Determinism: fixed-step or clamped-delta simulation for combat tests; seeded randomness for procedural effects.
+- Browser ES modules + Three.js r188; no engine swap.
+- Renderer, simulation and UI are separated; pure combat/mission/save rules are unit-tested in Node without WebGL.
+- Low tier targets 30 fps at capped internal resolution; Medium 45; High 60. Figures are targets until measured on real hardware; headless smoke figures are in `PERFORMANCE_BUDGET.md` and `TESTING.md`.
+- Procedural or compact assets; keep the initial path small; no external network requests.
+- Fixed-step simulation (`FIXED_STEP = 1/60` inside the mission session) with clamped delta; seeded randomness for procedural content.
 - Canvas 2D fallback remains a clear compatibility preview. It must not imitate playable 3D gameplay if gameplay requires WebGL2.
 
 ## 11. Out of scope
@@ -142,14 +194,20 @@ Each mission targets roughly 5–8 minutes in the final campaign, with checkpoin
 - Procedural narrative, dialogue trees or romance.
 - Monetisation of any kind.
 - User-generated content or mod support.
-- Native desktop/mobile app wrappers in Phase 1.
+- Native desktop/mobile app wrappers.
 - Competition submission automation.
 
-## 12. Open questions for Phase 1
+## 12. Resolved and open design questions
 
-1. Which input scheme is primary for the vertical slice: keyboard + mouse, touch, or both from day one? Both are required eventually for a browser game; sequencing affects test effort.
-2. Is the pulse/energy/heat model fun with one ranged and one melee verb, or should Phase 1 ship only energy?
-3. Should the camera support hard lock-on in the first encounter, or soft aim assist only?
-4. What is the minimum acceptable frame rate on the baseline Athlon Silver 3050U in a real browser: 30 fps Low target or a lower threshold with automatic resolution scaling?
-5. Which original GLB test asset best proves the pipeline while final AEGIS-7 art is pending?
-6. What are the exact Astra 6.3 submission requirements and do they impose build, content or disclosure constraints? Confirm from official rules before Phase 5.
+Resolved by the Phase 1 implementation:
+
+1. **Input schemes:** both keyboard + mouse and touch are supported from Phase 1; no gamepad.
+2. **Energy/heat model:** Phase 1 ships energy only (no heat meter) with rifle, shield and shockwave; melee is deferred.
+3. **Camera look:** third-person orbit camera with soft touch aim assist; no hard lock-on.
+4. **Camera recenter and reduced shake:** `R` recenter, aim zoom, camera shake toggle and reduced-motion scaling are implemented.
+
+Open for Phase 2+:
+
+5. Which original GLB test asset best proves the pipeline when final AEGIS-7 art is being prepared?
+6. Does melee add enough to the ground loop to justify its animation and balance cost?
+7. What are the exact Astra 6.3 submission requirements and do they impose build, content or disclosure constraints? Confirm from official rules before Phase 5.

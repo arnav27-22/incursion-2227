@@ -1,6 +1,6 @@
 # Asset Pipeline
 
-**Current state:** Phase 0 uses only original procedural code and CSS/SVG. No production GLB, texture, audio, font or reference files exist. `docs/assets/*` and `references/` contain only `.gitkeep` placeholders. This document defines the path for adding assets without breaking the lightweight/static/GitHub Pages constraints.
+**Current state (Phase 1):** all runtime content is original code, procedural geometry/textures and synthesized Web Audio; there are no production GLB, image, audio or font files. `docs/assets/*` still contain only `.gitkeep` placeholders. The creator-supplied AEGIS-7 visual reference exists at `references/Incursion-Suit.png` (kept untracked and not deployed). Phase 1 did **not** add a GLB loader or GLB asset proof. This document defines the path for adding assets without breaking the lightweight/static/GitHub Pages constraints.
 
 ## 1. Principles
 
@@ -27,14 +27,14 @@ docs/assets/
   fonts/         Web fonts if ever adopted (currently none; system stacks used)
   icons/         Original SVG/PNG UI icons
   particles/     Particle sprite sheets or flipbooks
-references/      Creator-only references; not deployed; empty in Phase 0
+references/      Creator-only references; not deployed; holds Incursion-Suit.png (untracked)
 ```
 
 Use lower-case, hyphenated, ASCII file names, e.g. `aegis7_lod1.glb`, `drone_idle_01.glb`, `sfx_pulse_fire_01.ogg`. Avoid spaces and version suffixes like `final-final`. Version data belongs in a manifest or in `CHANGELOG.md`.
 
 ## 3. Asset classes and target specs
 
-### 3.1 GLB / glTF 3D assets (planned for Phase 1+)
+### 3.1 GLB / glTF 3D assets (planned for Phase 2+; not yet loaded)
 
 - **Format:** binary glTF 2.0 (`.glb`) for runtime; `.gltf` + separate buffers only when debugging needs it and is explicitly documented.
 - **Units/orientation:** 1 unit = 1 metre; +Y up; characters face +Z in their local space unless a loader wrapper rotates them consistently; origin at ground/root between feet for characters, at logical pivot for props.
@@ -63,9 +63,10 @@ Use lower-case, hyphenated, ASCII file names, e.g. `aegis7_lod1.glb`, `drone_idl
 - No 4K textures in Phase 1. 2K only for a measured hero cinematic asset, ideally lazy-loaded.
 - `docs/js/rendering/PlanetTexture.js` remains the Phase 0 reference: generated at 512×256 / 768×384 / 1024×512 by tier on CPU and uploaded with `SRGBColorSpace`.
 
-### 3.3 Audio (future, Web Audio)
+### 3.3 Audio (Web Audio; synthesis implemented in Phase 1, sample pipeline future)
 
-- Prefer original procedural synthesis for UI and energy/weapon layers; use short original or licensed `.ogg`/`.webm`/`.mp3`/`.wav` samples for impacts, ambience and music.
+- **Phase 1 implemented:** `docs/js/game/AudioEngine.js` synthesizes every cue at runtime with oscillators, gain envelopes and filtered noise buffers (rifle, enemy rifle, impacts, hit confirm, jump, dodge, shield on/hit/break, shockwave, player hit, explosions, low health, drone alert/hum, wave start, victory, defeat, UI/menu). No audio files are shipped or downloaded.
+- For future music/ambience, prefer original procedural synthesis first; use short original or licensed `.ogg`/`.webm`/`.mp3`/`.wav` samples only when synthesis cannot deliver the required cue.
 - Mono for positional SFX (if positional audio is added), stereo for music/ambience; 44.1 or 48 kHz; normalize consistently, trim silence, loop points clean.
 - Target initial audio payload ≤ 2 MB gzip; mission music/SFX streamed or lazy-loaded within the ≤ 12 MB gzip mission budget.
 - Audio decode and playback must wait for a real user gesture. Provide master/music/SFX volume controls and handle decode failure without breaking rendering.
@@ -82,7 +83,18 @@ Use lower-case, hyphenated, ASCII file names, e.g. `aegis7_lod1.glb`, `drone_idl
 
 ### 3.6 Reference images
 
-- `references/` is reserved for creator-provided reference sheets (character, UI, environment) and is not deployed. It is empty as of Phase 0. References are inspiration only; final assets must be original and not copy protected designs.
+- `references/` is reserved for creator-provided reference sheets (character, UI, environment) and is not deployed. It currently holds `references/Incursion-Suit.png` (supplied by the creator during Phase 1; untracked in Git). References are inspiration only; shipped assets are original code and must not copy protected designs or real logos.
+
+### 3.7 Phase 1 runtime-generated content (no asset files)
+
+| Content | Where it lives | How it is produced | Status |
+| --- | --- | --- | --- |
+| AEGIS-7 model + poses | `docs/js/game/AegisModel.js`, `AegisAnimator.js` | Original Three.js `BufferGeometry` built at runtime; 22 named groups; procedural pose blending | Prototype runtime art; not final, not a rigged GLB |
+| Incursion Drone model | `docs/js/game/DroneModel.js` | Original procedural geometry; shared geometry/materials with per-drone emissive materials | Prototype runtime art |
+| District + textures | `docs/js/game/City.js` | Procedural geometry, instanced street furniture, deterministic canvas facade/ground/sign textures | Prototype runtime art |
+| Effects | `docs/js/game/Effects.js` | Pooled particles, tracers, rings, shield bubble, flashes | Implemented |
+| Audio | `docs/js/game/AudioEngine.js` | Runtime Web Audio synthesis | Implemented placeholder sound design |
+| Planet backdrop | Phase 0 `PlanetTexture.js`, shaders, `CanvasFallback.js` | Procedural CPU maps + shaders / Canvas 2D | Implemented, retained |
 
 ## 4. Planned authoring and optimization workflow
 
@@ -100,17 +112,17 @@ Reference/design brief
   → record measurements and commit
 ```
 
-### Recommended tooling stages (not wired in Phase 0)
+### Recommended tooling stages (not wired yet)
 
 - **Modeling/DCC:** any tool that exports valid glTF 2.0; the creator decides. Keep editable source files outside `docs/` (or in a future non-deployed `source_assets/` folder if size permits).
 - **Mesh optimization:** offline simplification and quantization with `meshoptimizer` (deferred candidate, MIT) if measurements justify it. Keep one compression path per asset set; do not mix Draco and meshopt without need.
 - **Textures:** original procedural generation, DCC baking or offline tools; no real logos/third-party art. Use WebP/PNG and atlases.
 - **Audio:** original synthesis or DAW exports; normalize and compress offline.
-- **Verification:** a future `tools/validate-assets.mjs` (or extension of `tools/validate.mjs`) can check manifest entries, file existence, sizes and import budgets. Not implemented in Phase 0.
+- **Verification:** a future `tools/validate-assets.mjs` (or extension of `tools/validate.mjs`) can check manifest entries, file existence, sizes and import budgets. Not implemented yet.
 
 ## 5. Runtime loading design (planned)
 
-Phase 0 does not import any loader. When GLB support is added:
+Phase 1 does not import any loader and no GLB path proof exists yet. When GLB support is added:
 
 1. Vendor the required Three.js addon(s) (e.g. `GLTFLoader.js`) as relative ES modules under `docs/vendor/three/addons/` with licence notices and validator entries; or implement only what is needed. Do not add a bundler-only bare import.
 2. Create `docs/js/assets/AssetLoader.js` with a small cache, relative URL resolution against the page (works under `/incursion-2227/`), progress reporting based on real load events, and explicit failure errors.
@@ -137,9 +149,10 @@ Paths inside manifests are resolved consistently relative to the manifest/page; 
 
 ## 6. Placeholder and blockout rules
 
-- Phase 1 blockouts (primitives or an original low-poly GLB) must be unmistakably prototype art and never described as final AEGIS-7 art.
-- Placeholder geometry should match final scale/orientation and rig slot naming so replacement does not break gameplay.
+- Phase 1's procedural AEGIS-7, drone and district are prototype runtime art and must never be described as final production art.
+- The procedural AEGIS-7 uses the 22 named groups listed in `AegisModel.js` (`Root`, `Pelvis`, `Spine`, `Chest`, `Neck`, `Helmet`, shoulders/arms/hands, thighs/shins/feet, `Jetpack`, `Weapon`) so a future rigged GLB can map onto the same slots without changing gameplay code.
 - Do not ship placeholder audio or visual assets in a competition release. Track replacements in `CHANGELOG.md` and clean unused files from `docs/assets/`.
+- The creator-supplied reference `references/Incursion-Suit.png` is not a runtime asset and must not be copied into `docs/`.
 
 ## 7. Provenance and licence checklist
 

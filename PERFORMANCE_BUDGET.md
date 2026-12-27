@@ -1,6 +1,6 @@
 # Performance Budget
 
-This document separates **design targets** from **actual measurements**. Phase 0 is a lightweight orbital preview; no gameplay performance has been measured. Re-measure on real hardware at every phase and record real numbers before claiming a target is met.
+This document separates **design targets** from **actual measurements**. Phase 1 adds the playable *FIRST CONTACT* mission and its smoke measurements (section 4.2). All gameplay numbers so far are **headless-Chrome smoke measurements on the baseline laptop**, not a visible-window GPU benchmark. Re-measure on real hardware at every phase and record real numbers before claiming a target is met.
 
 ## 1. Baseline hardware
 
@@ -90,7 +90,26 @@ Notes:
 - The no-WebGL run was launched without `?renderer=2d`, confirming the automatic fallback path. Its slower frame rate reflects full-size unoptimized Canvas 2D drawing in software-rendered headless mode.
 - Loader-to-ready timing from headless probes (~1.6–8.0 s across runs, including software startup and CDP emulation overhead) is not reported as a load benchmark; real-device load timing is still unmeasured.
 
-## 5. Phase 0 static budgets (measured from files)
+## 4.2 Phase 1 actual measurements (headless Chrome smoke, not a visible-GPU benchmark)
+
+**Environment:** `HeadlessChrome/159.0.0.0`, Windows 11, 2 logical cores, `deviceMemory` hint 4, WebGL2 via ANGLE D3D11 adapter `"AMD Radeon(TM) Graphics (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11)"`, viewport 1440×900 DPR 1, `?debug=stats&quality=<tier>&adaptive=0`. Each tier sampled menu idle, then gameplay with continuous forward movement and automatic rifle fire. Values are averages (with min/median where noted) from the in-page fps sampler. Console/page errors were 0 in every tier.
+
+| Tier | Target | Internal frame | Menu average | Gameplay average | Gameplay min / median |
+| --- | --- | --- | --- | --- | --- |
+| Low | 30 fps | 864×540 | 58.2 fps | 47.6 fps | 27.9 / 52.5 fps (max 58.5) |
+| Medium | 45 fps | 1152×720 | 59.5 fps | 51.5 fps | 26.6 / 54.3 fps |
+| High | 60 fps | 1440×900 | 57.4 fps | 40.0 fps | 24.0 / 41.1 fps (telemetry ~41) |
+
+- **Low-tier scene counters during gameplay:** 249 draw calls, 8,312 triangles, 256 geometries, 16 textures (reported by the debug telemetry from `renderer.info`). Medium/High add resolution and MSAA (High) but the same district content; counters were not separately captured per tier.
+- **Adaptive scaling:** forced `?quality=high` with adaptive scaling enabled ran for 11 s of gameplay; render scale stepped 1.0 → 0.9 → 0.8 → 0.75 (final internal frame 1080×675). Frame-rate samples were noisy (27–59 fps) with several later windows around 52–58 fps. This shows back-off working; it is not a stability guarantee.
+- **Auto-selected tier on this machine:** Low ("constrained hardware": 2 logical cores, 4 GB memory hint).
+- **Menu and gameplay scene budget status:** the menu backdrop retains the Phase 0 planet scene; the mission scene measured 8,312 triangles and 249 draw calls on Low, which is **above** the provisional Phase 1 ceiling of 60 draw calls written before implementation (see section 6). This is a planning miss to address in Phase 2 (batching/instancing candidates) or to re-baseline against measured Low-tier results on real hardware.
+- **What is not measured:** visible-window GPU performance, frame-time P50/P95/P99, JS heap/GC, GPU memory, boot-to-ready and wave-start build time on a visible browser, real phone performance, thermal throttling, sustained sessions beyond roughly one minute.
+- **Caveat:** headless Chromium frame pacing is uneven; the Low average above 30 fps suggests the target is plausible on this adapter but does not prove it. Do not present these numbers as real-GPU guarantees.
+
+## 5. Static budgets (measured from files)
+
+### 5.1 Phase 0 snapshot
 
 | Item | Raw | Gzip (level 9) |
 | --- | --- | --- |
@@ -103,7 +122,25 @@ Notes:
 
 No web fonts, images or audio are downloaded by the preview. The CSS/JS are same-origin static files with no third-party requests.
 
-## 6. Provisional Phase 1+ budgets (not yet enforced or measured)
+### 5.2 Phase 1 snapshot (2026-12-27)
+
+| Item | Raw | Notes |
+| --- | --- | --- |
+| Vendored Three.js r188 ES module | 758,415 B | unchanged; 188,016 B gzip |
+| `docs/js/` source excluding vendor | 27 files, ~366 KB | includes 15 new `game/*.js` modules (~6,398 lines measured) |
+| `docs/css/` | ~68 KB (4 files) | main, menu, hud, responsive |
+| Total `docs/` static payload | 50 files, ~1.21 MB | includes vendored Three.js; no runtime images/audio/fonts |
+| `node_modules/` installed footprint | 59.9 MB (17 packages) | unchanged from Phase 0; no new dependencies |
+| Vite production JS bundle (sanity build) | 765.64 kB | 198.28 kB gzip; mostly Three.js |
+| Vite production CSS | 49.54 kB | 10.79 kB gzip |
+| Vite production HTML | 33.63 kB | 7.66 kB gzip |
+| Evidence captures | 32 PNGs in `reports/phase-1/` | not loaded by the site; not deployed with `docs/` |
+
+No web fonts, images or audio are downloaded at runtime. Sound is synthesized at runtime with Web Audio; models and textures are generated at runtime in code.
+
+## 6. Provisional Phase 1+ budgets (status after Phase 1)
+
+These remain planning ceilings; Phase 1 measured only part of them (headless smoke, section 4.2).
 
 These are planning ceilings for the playable vertical slice. Validate and revise after real measurements.
 
@@ -117,16 +154,19 @@ These are planning ceilings for the playable vertical slice. Validate and revise
 
 P95 frame time should remain within the tier budget after warm-up; no single non-loading hitch above 150 ms during combat.
 
-### Scene complexity (provisional)
+### Scene complexity (provisional vs Phase 1 Low-tier measurement)
 
-| Metric | Low | Medium | High |
-| --- | --- | --- | --- |
-| Visible triangles per frame | ≤ 40k | ≤ 100k | ≤ 220k |
-| Draw calls per frame | ≤ 60 | ≤ 120 | ≤ 220 |
-| Texture memory (GPU estimate) | ≤ 64 MB | ≤ 128 MB | ≤ 256 MB |
-| Dynamic lights (non-ambient) | ≤ 2 | ≤ 3 | ≤ 4 |
-| Transparent/additive overlaps at once | ≤ 4 | ≤ 6 | ≤ 10 |
-| Shadow maps / post-processing | None | None | None by default; only with measured approval |
+| Metric | Low target | Medium target | High target | Phase 1 Low measured (headless) |
+| --- | --- | --- | --- | --- |
+| Visible triangles per frame | ≤ 40k | ≤ 100k | ≤ 220k | 8,312 |
+| Draw calls per frame | ≤ 60 | ≤ 120 | ≤ 220 | **249 — over target** |
+| Texture memory (GPU estimate) | ≤ 64 MB | ≤ 128 MB | ≤ 256 MB | Not measured (16 textures registered) |
+| Geometries registered | — | — | — | 256 |
+| Dynamic lights (non-ambient) | ≤ 2 | ≤ 3 | ≤ 4 | 2 non-ambient direct lights (sun + rim) plus 1 hemisphere light in `City.js`; menu/character-viewer lights are not in the mission scene |
+| Transparent/additive overlaps at once | ≤ 4 | ≤ 6 | ≤ 10 | Not measured |
+| Shadow maps / post-processing | None | None | None by default | None implemented |
+
+The 249 draw calls against the earlier ≤ 60 ceiling is a real gap: the district has many individually drawn architectural pieces, street furniture instances and signs. Candidate reductions for Phase 2: merge static district geometry by material/atlas, instance repeated props more aggressively, batch decals/signs, and measure on a visible browser before/after. No claim is made yet that the Low tier meets the draw-call budget.
 
 ### Memory and asset delivery (provisional)
 
@@ -156,9 +196,11 @@ P95 frame time should remain within the tier budget after warm-up; no single non
 ## 8. Known performance risks
 
 - The vendored Three.js module is ~741 KiB raw / ~184 KiB gzip; it is the single largest initial download and is cached by the browser after first visit.
-- Procedural planet maps are generated on the CPU at boot (up to 1024×512 × 2 maps on High). This costs startup time and blocks the main thread briefly; measure boot-to-ready on real hardware and consider chunked generation or smaller defaults if it exceeds budgets.
+- Procedural planet maps are generated on the CPU at boot (up to 1024×512 × 2 maps on High). Starting *FIRST CONTACT* also builds the district, its canvas facade/ground/sign textures, the AEGIS-7 model, drone assets and effects pools on the main thread. Both can block briefly on slow hardware; real-device boot and wave-start timing is unmeasured.
+- **District draw calls (249 on Low, measured headless)** exceed the original ≤ 60 ceiling. Draw-call reduction (merging static meshes, instancing, atlasing) is the main Phase 2 optimisation candidate; until then the Low fps target is supported only by the headless smoke figures.
 - The procedural texture is computed once per boot; planet shading uses a bump map derived from the albedo, which has a GPU cost on Low tier integrated GPUs. Monitor.
 - The Canvas 2D fallback redraws gradients and stars every frame at up to 1.5× DPR; it is acceptable as a compatibility preview but would need caching/lower DPR if reused for interactive menus.
 - Adaptive scaling reacts after up to two warm-up seconds plus one window; severe low-end devices may briefly stutter at startup. The two-window grace is deliberate to avoid reacting to shader compilation.
 - `deviceMemory` is Chromium-only and capped at 8; `hardwareConcurrency` can be misleading. Tier detection is a heuristic, not a benchmark.
-- Headless Chrome measurements are software-rasterized and must never be presented as real-GPU results.
+- Headless Chrome measurements reflect headless frame pacing and ANGLE in a single laptop session; they must never be presented as visible-window real-GPU results.
+- Mid-mission quality changes rebuild the renderer and restart the current wave from its checkpoint (documented in the UI); the rebuild cost is a procedural scene rebuild and was not timed.

@@ -9,15 +9,16 @@
 - **Repository:** <https://github.com/arnav27-22/incursion-2227>
 - **Preview:** <https://arnav27-22.github.io/incursion-2227/>
 
-The game concept, project direction, competition participation and final submission decisions belong to the creator. No submission to the competition has been made at Phase 0.
+The game concept, project direction, competition participation and final submission decisions belong to the creator. No submission to the competition has been made at Phase 1. The only playable content is the *FIRST CONTACT* mission.
 
-## Phase 0 work attribution
+## Work attribution
 
 | Contribution | Attribution |
 | --- | --- |
-| Concept, creative direction, project ownership | Arnav Pagare |
+| Concept, creative direction, project ownership, AEGIS-7 visual reference (`references/Incursion-Suit.png`), competition participation | Arnav Pagare |
 | Phase 0 repository scaffold, preview implementation, tests, documentation and deployment setup | Prepared with AI coding-agent assistance through **OpenCode** (session model: DeepSeek V4.1 Flash) under the creator's direction |
-| Phase 1 successor work | Not yet performed. Any handoff prompt for ChatGPT GPT-6.3 Astra describes future work only; that model did not contribute to Phase 0. |
+| Phase 1 playable mission: AEGIS-7 procedural model and animation, city, drones, controller, combat, HUD, menu, settings/save, touch input, Web Audio synthesis, tests, browser verification and documentation | Prepared with AI coding-agent assistance through **OpenCode** (session model: DeepSeek V4.1 Flash) under the creator's direction |
+| ChatGPT GPT-6.3 Astra | Did not contribute. A Phase 0 handoff note mentioning that model was future-work planning only and was superseded by the creator's instruction to continue with the current OpenCode session. No files, images or code from previous ChatGPT conversations were imported. |
 
 AI assistance is credited for the work it actually performed. No tool, company, person or model is credited as a sponsor, partner or endorser of INCURSION 2227.
 
@@ -31,19 +32,26 @@ AI assistance is credited for the work it actually performed. No tool, company, 
 | [npm](https://www.npmjs.com/) | `11.17.0` | Package installation | Artistic License 2.0 | npm, Inc. and contributors |
 | [Git](https://git-scm.com/) | `2.56.0.windows.4` | Version control | GPL-2.0 | Git contributors |
 | [GitHub](https://github.com/) / GitHub Pages | — | Source hosting, Actions CI and static hosting | Service terms | GitHub, Inc. |
-| [OpenCode](https://opencode.ai/) | Agent session | AI coding-agent harness used for Phase 0 | — | OpenCode project and contributors |
+| [OpenCode](https://opencode.ai/) | Agent session | AI coding-agent harness used for Phase 0 and Phase 1 | — | OpenCode project and contributors |
 
-Full third-party notices are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+No dependency was added in Phase 1. Full third-party notices are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## Assets and creative content
 
-- **Procedural planet textures:** original deterministic JavaScript noise code in `docs/js/rendering/PlanetTexture.js` and `docs/js/utilities/noise.js`. No external textures, photographs or generated images are used.
-- **Shaders:** original backdrop and atmosphere GLSL in `docs/shaders/`, written for this project.
-- **Canvas fallback artwork:** original procedural Canvas 2D drawing code in `docs/js/fallback/CanvasFallback.js`.
-- **Brand mark / favicon:** original SVG created for this project.
+All Phase 1 runtime content is original code written for this project; no third-party models, textures, fonts, music, sound effects or generated images are included.
+
+- **AEGIS-7 procedural model and animation** (`docs/js/game/AegisModel.js`, `AegisAnimator.js`): original Three.js geometry and procedural posing built in code, following the visual direction of the creator-supplied `references/Incursion-Suit.png` (worn ivory ceramic armour, carbon-black undersuit, copper-orange visor, orange diagonal markings, cyan helmet/jetpack strips, layered plates, utility belt, twin rear thrusters). The reference image was inspected as visual guidance only; it is kept untracked and is not deployed or redistributed by the site.
+- **Incursion Drone model** (`docs/js/game/DroneModel.js`): original procedural geometry (dark armour, crimson core, mechanical wings, rotating sensor ring, emitters, thrusters).
+- **City district and textures** (`docs/js/game/City.js`): original procedural geometry, instanced street furniture and deterministic canvas facade/ground/sign textures, including the fictional "OpenAI Research HQ" landmark and its on-building non-affiliation notice.
+- **Audio** (`docs/js/game/AudioEngine.js`): original runtime synthesis using Web Audio oscillators, gain envelopes and filtered noise buffers. There are no audio files, samples, music tracks or voice recordings.
+- **Effects and UI icons** (`docs/js/game/Effects.js`, `docs/index.html`, `docs/favicon.svg`): pooled procedural particles/tracers/rings and original inline SVG / CSS.
+- **Planet backdrop:** the Phase 0 procedural planet textures, shaders and Canvas 2D fallback artwork remain in use for the main menu and compatibility mode.
 - **UI typography:** system font stacks only. No web fonts are bundled.
-- **AEGIS-7 and all story characters:** original fictional designs described in `CHARACTER_DESIGN.md` and `STORY.md`; no character model or audio exists yet.
-- **Reference images:** none were supplied for Phase 0. `references/` is reserved and empty.
+- **AEGIS-7 and all story characters:** original fictional designs described in `CHARACTER_DESIGN.md` and `STORY.md`.
+
+## Reference material
+
+- `references/Incursion-Suit.png` — AEGIS-7 visual reference supplied by the creator (Arnav Pagare) during Phase 1. Kept out of version control (`references/` is reserved for creator-only reference material) and not published by the site. It was not supplied in Phase 0.
 
 ## Research acknowledgements
 
@@ -66,4 +74,4 @@ The following public projects were inspected at the metadata/README/documentatio
 
 ## Fictional-content notice
 
-`STORY.md` refers to a fictional OpenAI research headquarters as a story location. That reference is imaginative fiction only. INCURSION 2227 is not affiliated with, sponsored by, endorsed by or produced in partnership with OpenAI or any other real organisation. No real logos, brands, people or facilities are depicted. All other characters, locations and organisations are original fictional creations.
+`STORY.md`, the *FIRST CONTACT* mission and the in-game district refer to a fictional OpenAI research headquarters as a story location. That reference is imaginative fiction only. INCURSION 2227 is not affiliated with, sponsored by, endorsed by or produced in partnership with OpenAI or any other real organisation. The building sign itself carries the notice "FICTIONAL DEPICTION — NOT AFFILIATED WITH OPENAI". No real logos, brands, people or facilities are depicted. All other characters, locations and organisations are original fictional creations.

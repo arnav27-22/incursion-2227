@@ -1,0 +1,325 @@
+/**
+ * INCURSION 2227 — original lightweight Web Audio sound engine.
+ * Every effect is synthesised at runtime with oscillators and filtered noise;
+ * there are no downloaded or sampled assets. The context is created lazily
+ * after the first user gesture so autoplay policies are respected.
+ */
+function clamp01(value) {
+  return Math.min(1, Math.max(0, Number(value) || 0));
+}
+
+export class AudioEngine {
+  constructor({ masterVolume = 0.8, sfxVolume = 0.9 } = {}) {
+    this.masterVolume = clamp01(masterVolume);
+    this.sfxVolume = clamp01(sfxVolume);
+    this.ctx = null;
+    this.master = null;
+    this.sfxBus = null;
+    this.noiseBuffer = null;
+    this.droneNodes = null;
+    this.ready = false;
+    this.paused = false;
+    this.muted = false;
+  }
+
+  get supported() {
+    return typeof window !== 'undefined' && Boolean(window.AudioContext || window.webkitAudioContext);
+  }
+
+  /** Call from a click/keydown/touch handler. Safe to call repeatedly. */
+  unlock() {
+    if (!this.supported) return false;
+    // Where the User Activation API exists, wait for a real gesture before
+    // creating the context so browsers never log an autoplay warning.
+    const activation = typeof navigator !== 'undefined' ? navigator.userActivation : null;
+    if (activation && activation.hasBeenActive === false) return false;
+    try {
+      if (!this.ctx) {
+        const Ctor = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new Ctor();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.paused ? 0 : this.masterVolume;
+        this.master.connect(this.ctx.destination);
+        this.sfxBus = this.ctx.createGain();
+        this.sfxBus.gain.value = this.sfxVolume;
+        this.sfxBus.connect(this.master);
+        this._buildNoiseBuffer();
+        this._buildDroneHum();
+        this.ready = true;
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return true;
+    } catch {
+      this.ready = false;
+      return false;
+    }
+  }
+
+  _buildNoiseBuffer() {
+    const sampleRate = this.ctx.sampleRate;
+    const length = Math.floor(sampleRate * 1.0);
+    const buffer = this.ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < length; i += 1) {
+      // Slightly smoothed white noise sounds less harsh than raw random values.
+      const white = Math.random() * 2 - 1;
+      last = last * 0.35 + white * 0.65;
+      data[i] = last;
+    }
+    this.noiseBuffer = buffer;
+  }
+
+  _buildDroneHum() {
+    const ctx = this.ctx;
+    const oscA = ctx.createOscillator();
+    oscA.type = 'sawtooth';
+    oscA.frequency.value = 48;
+    const oscB = ctx.createOscillator();
+    oscB.type = 'triangle';
+    oscB.frequency.value = 96.5;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 190;
+    filter.Q.value = 1.8;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    oscA.connect(filter);
+    oscB.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxBus);
+    oscA.start();
+    oscB.start();
+    this.droneNodes = { oscA, oscB, filter, gain };
+  }
+
+  setVolumes({ masterVolume = this.masterVolume, sfxVolume = this.sfxVolume } = {}) {
+    this.masterVolume = clamp01(masterVolume);
+    this.sfxVolume = clamp01(sfxVolume);
+    if (!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    try {
+      this.master.gain.setTargetAtTime(this.paused ? 0 : this.masterVolume, now, 0.03);
+      this.sfxBus.gain.setTargetAtTime(this.sfxVolume, now, 0.03);
+    } catch {
+      // Param automation can fail if the context is closing; harmless.
+    }
+  }
+
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    if (!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    try {
+      this.master.gain.setTargetAtTime(this.paused ? 0 : this.masterVolume, now, 0.03);
+      if (this.paused) this.droneNodes.gain.gain.setTargetAtTime(0, now, 0.05);
+    } catch {
+      // Ignore automation errors on closed contexts.
+    }
+  }
+
+  /** Updates the continuous drone hum (proximity 0..1, active boolean). */
+  updateDroneHum(active, proximity = 0) {
+    if (!this.ready || !this.ctx || !this.droneNodes) return;
+    const now = this.ctx.currentTime;
+    const prox = clamp01(proximity);
+    const target = this.paused || !active ? 0 : (0.045 + prox * 0.12) * this.sfxVolume;
+    try {
+      this.droneNodes.gain.gain.setTargetAtTime(target, now, 0.14);
+      this.droneNodes.oscA.frequency.setTargetAtTime(44 + prox * 16, now, 0.2);
+      this.droneNodes.oscB.frequency.setTargetAtTime(89 + prox * 28, now, 0.2);
+    } catch {
+      // Ignore.
+    }
+  }
+
+  _tone({
+    freq = 440,
+    endFreq = freq,
+    type = 'sine',
+    duration = 0.2,
+    volume = 0.2,
+    delay = 0,
+    attack = 0.006,
+    target = null,
+  } = {}) {
+    if (!this.ready || !this.ctx || this.ctx.state === 'closed') return;
+    try {
+      const ctx = this.ctx;
+      const start = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(20, freq), start);
+      if (endFreq !== freq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + Math.min(attack, duration * 0.3));
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      osc.connect(gain);
+      gain.connect(target || this.sfxBus);
+      osc.start(start);
+      osc.stop(start + duration + 0.03);
+    } catch {
+      // Audio failure should never interrupt gameplay.
+    }
+  }
+
+  _noise({
+    duration = 0.2,
+    volume = 0.2,
+    filterType = 'bandpass',
+    freq = 1200,
+    endFreq = freq,
+    q = 0.9,
+    delay = 0,
+    attack = 0.005,
+    target = null,
+  } = {}) {
+    if (!this.ready || !this.ctx || !this.noiseBuffer || this.ctx.state === 'closed') return;
+    try {
+      const ctx = this.ctx;
+      const start = ctx.currentTime + delay;
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.setValueAtTime(Math.max(30, freq), start);
+      if (endFreq !== freq) {
+        filter.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), start + duration);
+      }
+      filter.Q.value = q;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + Math.min(attack, duration * 0.3));
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(target || this.sfxBus);
+      source.start(start, Math.random() * 0.4);
+      source.stop(start + duration + 0.03);
+    } catch {
+      // Ignore audio failures.
+    }
+  }
+
+  // ---- Public sound effects ------------------------------------------------
+
+  playUi() {
+    this._tone({ freq: 620, endFreq: 440, type: 'triangle', duration: 0.06, volume: 0.085 });
+  }
+
+  playMenu() {
+    this._tone({ freq: 196, endFreq: 262, type: 'sine', duration: 0.16, volume: 0.07, delay: 0.02 });
+    this._tone({ freq: 294, endFreq: 392, type: 'triangle', duration: 0.22, volume: 0.055, delay: 0.08 });
+  }
+
+  playRifle() {
+    this._tone({ freq: 1080, endFreq: 190, type: 'sawtooth', duration: 0.11, volume: 0.17 });
+    this._tone({ freq: 2200, endFreq: 520, type: 'square', duration: 0.055, volume: 0.055 });
+    this._noise({ duration: 0.055, volume: 0.1, filterType: 'highpass', freq: 2200, endFreq: 1100 });
+  }
+
+  playEnemyRifle() {
+    this._tone({ freq: 360, endFreq: 95, type: 'sawtooth', duration: 0.2, volume: 0.13 });
+    this._noise({ duration: 0.1, volume: 0.08, filterType: 'bandpass', freq: 900, endFreq: 380, q: 1.1 });
+  }
+
+  playImpact() {
+    this._noise({ duration: 0.085, volume: 0.13, filterType: 'bandpass', freq: 1900, endFreq: 620, q: 1.2 });
+    this._tone({ freq: 760, endFreq: 300, type: 'triangle', duration: 0.07, volume: 0.07 });
+  }
+
+  playHitConfirm() {
+    this._tone({ freq: 1250, endFreq: 1680, type: 'triangle', duration: 0.055, volume: 0.09 });
+  }
+
+  playJump() {
+    this._tone({ freq: 190, endFreq: 360, type: 'sine', duration: 0.14, volume: 0.09 });
+  }
+
+  playDodge() {
+    this._noise({ duration: 0.16, volume: 0.1, filterType: 'bandpass', freq: 500, endFreq: 1600, q: 0.8 });
+  }
+
+  playShieldOn() {
+    this._tone({ freq: 250, endFreq: 720, type: 'sine', duration: 0.24, volume: 0.11 });
+    this._tone({ freq: 500, endFreq: 1440, type: 'triangle', duration: 0.2, volume: 0.045 });
+  }
+
+  playShieldHit() {
+    this._tone({ freq: 460, endFreq: 160, type: 'triangle', duration: 0.16, volume: 0.14 });
+    this._noise({ duration: 0.09, volume: 0.08, filterType: 'highpass', freq: 1800 });
+  }
+
+  playShieldBreak() {
+    this._tone({ freq: 340, endFreq: 70, type: 'sawtooth', duration: 0.34, volume: 0.16 });
+    this._noise({ duration: 0.2, volume: 0.12, filterType: 'bandpass', freq: 1600, endFreq: 300, q: 1 });
+  }
+
+  playShockwave() {
+    this._tone({ freq: 130, endFreq: 36, type: 'sine', duration: 0.55, volume: 0.32 });
+    this._tone({ freq: 760, endFreq: 1900, type: 'sawtooth', duration: 0.26, volume: 0.06 });
+    this._noise({ duration: 0.5, volume: 0.22, filterType: 'lowpass', freq: 1000, endFreq: 140, q: 0.7 });
+  }
+
+  playPlayerHit() {
+    this._tone({ freq: 170, endFreq: 52, type: 'sine', duration: 0.22, volume: 0.3 });
+    this._noise({ duration: 0.11, volume: 0.14, filterType: 'bandpass', freq: 520, endFreq: 180, q: 0.9 });
+  }
+
+  playExplosion(reinforced = false) {
+    const big = reinforced ? 1.35 : 1;
+    this._noise({ duration: 0.62 * big, volume: 0.3, filterType: 'lowpass', freq: 1500, endFreq: 90, q: 0.7 });
+    this._noise({ duration: 0.24, volume: 0.14, filterType: 'bandpass', freq: 2400, endFreq: 500, q: 0.7 });
+    this._tone({ freq: 96, endFreq: 30, type: 'sine', duration: 0.5 * big, volume: 0.3 });
+  }
+
+  playLowHealth() {
+    this._tone({ freq: 680, type: 'square', duration: 0.085, volume: 0.05 });
+    this._tone({ freq: 510, type: 'square', duration: 0.1, volume: 0.045, delay: 0.13 });
+  }
+
+  playDroneAlert() {
+    this._tone({ freq: 920, endFreq: 1080, type: 'square', duration: 0.07, volume: 0.05 });
+    this._tone({ freq: 1080, endFreq: 880, type: 'square', duration: 0.07, volume: 0.045, delay: 0.11 });
+  }
+
+  playWaveStart() {
+    this._tone({ freq: 140, endFreq: 420, type: 'sawtooth', duration: 0.42, volume: 0.1 });
+    this._tone({ freq: 280, endFreq: 840, type: 'triangle', duration: 0.38, volume: 0.055, delay: 0.08 });
+  }
+
+  playVictory() {
+    const notes = [392, 523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, index) => {
+      this._tone({ freq, type: 'triangle', duration: 0.42, volume: 0.13, delay: index * 0.13 });
+      this._tone({ freq: freq / 2, type: 'sine', duration: 0.5, volume: 0.06, delay: index * 0.13 });
+    });
+    this._tone({ freq: 130.81, type: 'sine', duration: 1.15, volume: 0.09, delay: 0.05, attack: 0.15 });
+  }
+
+  playDefeat() {
+    const notes = [220, 185, 146.83, 110];
+    notes.forEach((freq, index) => {
+      this._tone({ freq, endFreq: freq * 0.94, type: 'sawtooth', duration: 0.46, volume: 0.085, delay: index * 0.2 });
+      this._tone({ freq: freq / 2, type: 'sine', duration: 0.5, volume: 0.1, delay: index * 0.2 });
+    });
+    this._tone({ freq: 55, type: 'sine', duration: 1.2, volume: 0.16, delay: 0.36, attack: 0.1 });
+  }
+
+  destroy() {
+    try {
+      if (this.ctx) this.ctx.close();
+    } catch {
+      // Ignore.
+    }
+    this.ctx = null;
+    this.ready = false;
+    this.droneNodes = null;
+  }
+}

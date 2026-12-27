@@ -11,7 +11,7 @@ INCURSION 2227 is a creator-led project by **Arnav Pagare**, currently prepared 
 ## Ground rules
 
 1. **Be honest.** No fake features, fake telemetry, placeholder buttons presented as real, fabricated test/performance output or unverified deployment claims.
-2. **Stay in phase.** Phase 0 is the foundation preview. Gameplay and narrative additions require approved scope from `ROADMAP.md`.
+2. **Stay in phase.** Phase 1 delivers the *FIRST CONTACT* mission on the Phase 0 foundation. Campaign, orbital, story-cinematic and other Phase 2+ additions require approved scope from `ROADMAP.md`.
 3. **Keep it lightweight.** No heavy frameworks, background services, global packages or unvetted dependencies. Check `DEPENDENCY_PLAN.md` criteria.
 4. **Keep Pages compatibility.** All runtime references in `docs/` must be relative; no CDN or root-absolute `/...` paths. Runtime libraries are vendored with licence notices.
 5. **Respect licences and provenance.** No copyrighted game assets, music, fonts, logos, real OpenAI branding or unlicensed code. Record every asset in `CREDITS.md` / `THIRD_PARTY_LICENSES.md`.
@@ -23,7 +23,7 @@ INCURSION 2227 is a creator-led project by **Arnav Pagare**, currently prepared 
 ```bash
 npm ci
 npm run dev       # http://127.0.0.1:5173
-npm run check     # validator + 13 unit tests
+npm run check     # validator (342 checks) + 48 unit tests
 npm run build     # optional Vite sanity build
 ```
 
@@ -31,7 +31,7 @@ Before opening a pull request:
 
 - [ ] `npm run check` passes.
 - [ ] `npm run build` passes.
-- [ ] Renderer/UI changes were smoke-tested per `DEVELOPMENT.md` (desktop, mobile width, `?renderer=2d`, WebGL disabled).
+- [ ] Renderer/UI/gameplay changes were smoke-tested per `DEVELOPMENT.md` (desktop flow, character viewer when affected, mobile touch width, `?renderer=2d`, WebGL disabled, console/overflow check).
 - [ ] New logic has tests or a documented reason why not.
 - [ ] `STATUS.md`, `CHANGELOG.md`, `TESTING.md` and affected docs reflect actual results.
 - [ ] No `dist/`, `node_modules/`, secrets, temp files or unrelated reformatting in the diff.

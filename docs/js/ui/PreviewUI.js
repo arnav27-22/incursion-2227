@@ -1,15 +1,47 @@
 /**
- * INCURSION 2227 — Phase 0 preview UI controller.
- * Owns loading status, telemetry text, notices and fatal error presentation.
+ * INCURSION 2227 — DOM controller for menus, HUD, overlays and panels.
+ * All markup lookups and event bindings live here; App owns game state and
+ * passes snapshots into updateHud()/showResult(). No game logic is evaluated
+ * in this module beyond formatting what App provides.
  */
+import {
+  MISSION_WAVES,
+  formatMissionTime,
+  totalEnemiesInWaves,
+} from '../game/Mission.js';
+
 const DEFAULT_COPY = Object.freeze({
-  eyebrow: 'Orbital systems check · Preview 01',
-  note: 'This Phase 0 build verifies the rendering foundation. Campaign gameplay is not implemented, and this is not the competition entry.',
+  eyebrow: 'AEGIS-7 · Mission 01 · First Contact',
+  note:
+    'Phase 1 playable prototype: one mission, procedural AEGIS-7 visuals and synthesised audio. Single-player only — no campaign, multiplayer or competition submission yet.',
 });
 
+const PANELS = Object.freeze({
+  settings: { kicker: 'System', title: 'Settings' },
+  controls: { kicker: 'Field manual', title: 'Controls' },
+  intel: { kicker: 'Mission dossier', title: 'Mission Intel' },
+  credits: { kicker: 'Project record', title: 'Credits' },
+});
+
+const PAUSE_COPY = Object.freeze({
+  hidden: 'AEGIS-7 auto-paused when the tab was hidden. Resume when you return.',
+  context: 'The graphics context was interrupted. Resume once rendering has recovered.',
+  pointerlock: 'The mouse was released. Resume to recapture it, or keep dragging to look around.',
+  quality: 'Graphics settings were rebuilt. Resume when ready.',
+  default: 'AEGIS-7 is holding position. Resume when ready — the mission is not saved while paused.',
+});
+
+function formatPreciseTime(seconds) {
+  const safe = Math.max(0, Number(seconds) || 0);
+  const whole = Math.floor(safe);
+  const tenths = Math.floor((safe - whole) * 10);
+  return `${formatMissionTime(whole)}.${tenths}`;
+}
+
 export class PreviewUI {
-  constructor(doc = document) {
+  constructor(doc = document, handlers = {}) {
     this.doc = doc;
+    this.h = handlers;
     this.app = doc.getElementById('app');
     this.viewport = doc.getElementById('viewport');
     this.fallbackCanvas = doc.getElementById('fallback-canvas');
@@ -19,30 +51,247 @@ export class PreviewUI {
     this.errorMessage = doc.getElementById('error-message');
     this.retryButton = doc.getElementById('retry-button');
     this.toast = doc.getElementById('toast');
+
+    // Menu and panels.
+    this.menu = doc.getElementById('menu');
     this.eyebrow = doc.getElementById('hero-eyebrow');
     this.note = doc.getElementById('preview-note');
+    this.btnPlay = doc.getElementById('btn-play');
+    this.btnContinue = doc.getElementById('btn-continue');
+    this.continueNote = doc.getElementById('continue-note');
+    this.modal = doc.getElementById('modal');
+    this.modalPanel = this.modal?.querySelector('.modal-panel') || null;
+    this.modalKicker = doc.getElementById('modal-kicker');
+    this.modalTitle = doc.getElementById('modal-title');
+    this.btnModalClose = doc.getElementById('btn-modal-close');
+    this.panels = new Map();
+    for (const panel of doc.querySelectorAll('.panel[data-panel]')) {
+      this.panels.set(panel.dataset.panel, panel);
+    }
+    this.settingsWarning = doc.getElementById('settings-warning');
+    this.btnFullscreen = doc.getElementById('btn-fullscreen');
 
+    // Settings controls.
+    this.settingQuality = doc.getElementById('setting-quality');
+    this.settingMaster = doc.getElementById('setting-master');
+    this.settingSfx = doc.getElementById('setting-sfx');
+    this.settingSensitivity = doc.getElementById('setting-sensitivity');
+    this.settingShake = doc.getElementById('setting-shake');
+    this.settingReducedMotion = doc.getElementById('setting-reduced-motion');
+    this.settingAimAssist = doc.getElementById('setting-aim-assist');
+    this.outMaster = doc.getElementById('setting-master-value');
+    this.outSfx = doc.getElementById('setting-sfx-value');
+    this.outSensitivity = doc.getElementById('setting-sensitivity-value');
+
+    // HUD.
+    this.hud = doc.getElementById('hud');
+    this.hudObjective = doc.getElementById('hud-objective');
+    this.hudWave = doc.getElementById('hud-wave');
+    this.hudEnemies = doc.getElementById('hud-enemies');
+    this.hudTime = doc.getElementById('hud-time');
+    this.btnPause = doc.getElementById('btn-pause');
+    this.banner = doc.getElementById('wave-banner');
+    this.bannerKicker = doc.getElementById('wave-banner-kicker');
+    this.bannerTitle = doc.getElementById('wave-banner-title');
+    this.bannerCopy = doc.getElementById('wave-banner-copy');
+    this.crosshair = doc.getElementById('crosshair');
+    this.damageIndicators = doc.getElementById('damage-indicators');
+    this.damageArrows = new Map();
+    if (this.damageIndicators) {
+      for (const arrow of this.damageIndicators.querySelectorAll('[data-dir]')) {
+        this.damageArrows.set(arrow.dataset.dir, arrow);
+      }
+    }
+    this.vitalHealth = doc.getElementById('vital-health');
+    this.vitalShield = doc.getElementById('vital-shield');
+    this.vitalEnergy = doc.getElementById('vital-energy');
+    this.hudHealthValue = doc.getElementById('hud-health-value');
+    this.hudHealthFill = doc.getElementById('hud-health-fill');
+    this.hudShieldValue = doc.getElementById('hud-shield-value');
+    this.hudShieldFill = doc.getElementById('hud-shield-fill');
+    this.hudShieldState = doc.getElementById('hud-shield-state');
+    this.hudEnergyValue = doc.getElementById('hud-energy-value');
+    this.hudEnergyFill = doc.getElementById('hud-energy-fill');
+    this.ability = doc.getElementById('ability-shockwave');
+    this.hudAbilityCd = doc.getElementById('hud-ability-cd');
+    this.hudAbilityFill = doc.getElementById('hud-ability-fill');
+    this.hudTip = doc.getElementById('hud-tip');
+    this.pointerHint = doc.getElementById('pointer-hint');
+    this.touchShockButton = doc.getElementById('btn-shockwave');
+    this.touchShieldButton = doc.getElementById('btn-shield');
+    this.touchShockCd = doc.getElementById('touch-shock-cd');
+    this.touchShieldState = doc.getElementById('touch-shield-state');
+
+    // Overlays.
+    this.pauseMenu = doc.getElementById('pause-menu');
+    this.pauseCopy = doc.getElementById('pause-copy');
+    this.btnResume = doc.getElementById('btn-resume');
+    this.btnPauseSettings = doc.getElementById('btn-pause-settings');
+    this.btnPauseRestart = doc.getElementById('btn-pause-restart');
+    this.btnPauseMenu = doc.getElementById('btn-pause-menu');
+    this.results = doc.getElementById('results');
+    this.resultKicker = doc.getElementById('result-kicker');
+    this.resultTitle = doc.getElementById('result-title');
+    this.resultSubtitle = doc.getElementById('result-subtitle');
+    this.resultTime = doc.getElementById('result-time');
+    this.resultEnemies = doc.getElementById('result-enemies');
+    this.resultHealth = doc.getElementById('result-health');
+    this.resultScore = doc.getElementById('result-score');
+    this.resultBreakdown = doc.getElementById('result-breakdown');
+    this.resultSave = doc.getElementById('result-save');
+    this.btnReplay = doc.getElementById('btn-replay');
+    this.btnRetry = doc.getElementById('btn-retry');
+    this.btnResultMenu = doc.getElementById('btn-result-menu');
+    this.characterPanel = doc.getElementById('character-panel');
+    this.btnCharacterExit = doc.getElementById('btn-character-exit');
+
+    // Debug telemetry.
     this.telemetry = {
       mode: doc.getElementById('telemetry-mode'),
       quality: doc.getElementById('telemetry-quality'),
       resolution: doc.getElementById('telemetry-resolution'),
       fps: doc.getElementById('telemetry-fps'),
     };
+    this.telemetryDock = doc.getElementById('telemetry');
+    this.debugReadout = doc.getElementById('debug-readout');
 
     this._cache = new Map();
+    this._styles = new Map();
+    this._classes = new Map();
+    this._hidden = new Map();
     this._toastTimer = 0;
     this._loaderTimer = 0;
+    this._bannerTimer = 0;
+    this.screen = 'boot';
+    this.activePanel = null;
+    this._modalOpener = null;
+    this.pointerLocked = false;
+    this.touchMode = false;
 
     if (!this.app || !this.loader || !this.errorPanel) {
       throw new Error('Preview UI markup is incomplete.');
     }
+
+    this._bind();
   }
 
-  bindReload() {
-    this.retryButton?.addEventListener('click', () => {
-      window.location.reload();
+  // ---- Bindings -------------------------------------------------------------
+
+  _bind() {
+    const doc = this.doc;
+    this.retryButton?.addEventListener('click', () => window.location.reload());
+
+    const menuClick = (el, fn, sound = 'menu') => {
+      el?.addEventListener('click', () => {
+        this._sound(sound);
+        fn();
+      });
+    };
+    menuClick(this.btnPlay, () => this.h.onPlay?.(), 'menu');
+    menuClick(this.btnContinue, () => this.h.onContinue?.(), 'menu');
+    for (const button of doc.querySelectorAll('[data-open-panel]')) {
+      menuClick(button, () => this.openPanel(button.dataset.openPanel), 'menu');
+    }
+
+    // Modal.
+    this.btnModalClose?.addEventListener('click', () => {
+      this._sound('ui');
+      this.closeModal();
     });
+    this.modal?.querySelector('[data-close-modal]')?.addEventListener('click', () => {
+      this._sound('ui');
+      this.closeModal();
+    });
+    doc.defaultView?.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      if (this.activePanel) {
+        event.preventDefault();
+        this.closeModal();
+        return;
+      }
+      // Escape while paused resumes play; while playing it is handled by Input (pause).
+      if (this.screen === 'paused' && this.pauseMenu && !this.pauseMenu.hidden) {
+        event.preventDefault();
+        this._sound('ui');
+        this.h.onResume?.();
+      }
+    });
+
+    // Settings controls.
+    const range = (el, key, format) => {
+      if (!el) return;
+      el.addEventListener('input', () => {
+        const value = Number(el.value);
+        format(value);
+        this.h.onSettingChange?.(key, value);
+      });
+      el.addEventListener('change', () => this._sound('ui'));
+    };
+    range(this.settingMaster, 'masterVolume', (value) => {
+      if (this.outMaster) this.outMaster.textContent = `${Math.round(value * 100)}%`;
+    });
+    range(this.settingSfx, 'sfxVolume', (value) => {
+      if (this.outSfx) this.outSfx.textContent = `${Math.round(value * 100)}%`;
+    });
+    range(this.settingSensitivity, 'mouseSensitivity', (value) => {
+      if (this.outSensitivity) this.outSensitivity.textContent = `${value.toFixed(2)}×`;
+    });
+    this.settingQuality?.addEventListener('change', () => {
+      this._sound('ui');
+      this.h.onSettingChange?.('quality', this.settingQuality.value);
+    });
+    const toggle = (el, key) => {
+      el?.addEventListener('change', () => {
+        this._sound('ui');
+        this.h.onSettingChange?.(key, Boolean(el.checked));
+      });
+    };
+    toggle(this.settingShake, 'cameraShake');
+    toggle(this.settingReducedMotion, 'reducedMotion');
+    toggle(this.settingAimAssist, 'touchAimAssist');
+    this.btnFullscreen?.addEventListener('click', () => {
+      this._sound('ui');
+      this.h.onFullscreen?.();
+    });
+
+    // Pause overlay.
+    this.btnPause?.addEventListener('click', () => {
+      this._sound('ui');
+      this.h.onPause?.('button');
+    });
+    menuClick(this.btnResume, () => this.h.onResume?.(), 'ui');
+    menuClick(this.btnPauseSettings, () => this.openPanel('settings'), 'ui');
+    menuClick(this.btnPauseRestart, () => this.h.onRestartCheckpoint?.(), 'ui');
+    menuClick(this.btnPauseMenu, () => this.h.onPauseMenu?.(), 'ui');
+
+    // Results.
+    menuClick(this.btnReplay, () => this.h.onReplay?.(), 'ui');
+    menuClick(this.btnRetry, () => this.h.onRetry?.(), 'ui');
+    menuClick(this.btnResultMenu, () => this.h.onResultMenu?.(), 'ui');
+
+    // Character viewer (dev-only).
+    for (const button of this.characterPanel?.querySelectorAll('[data-view]') || []) {
+      button.addEventListener('click', () => {
+        this._sound('ui');
+        this._setActiveChip('data-view', button.dataset.view);
+        this.h.onCharacterView?.(button.dataset.view);
+      });
+    }
+    for (const button of this.characterPanel?.querySelectorAll('[data-pose]') || []) {
+      button.addEventListener('click', () => {
+        this._sound('ui');
+        this._setActiveChip('data-pose', button.dataset.pose);
+        this.h.onCharacterPose?.(button.dataset.pose);
+      });
+    }
+    menuClick(this.btnCharacterExit, () => this.h.onCharacterExit?.(), 'ui');
   }
+
+  _sound(kind) {
+    this.h.onSound?.(kind);
+  }
+
+  // ---- Boot / status / errors ----------------------------------------------
 
   setStatus(message) {
     if (this.loaderStatus) this.loaderStatus.textContent = message;
@@ -54,14 +303,20 @@ export class PreviewUI {
     if (this.fallbackCanvas) this.fallbackCanvas.hidden = !fallback;
 
     if (this.eyebrow) {
-      this.eyebrow.textContent = fallback
-        ? 'Compatibility mode · Canvas 2D'
-        : DEFAULT_COPY.eyebrow;
+      this.eyebrow.textContent = fallback ? 'Compatibility mode · Canvas 2D' : DEFAULT_COPY.eyebrow;
     }
     if (this.note) {
       this.note.textContent = fallback
-        ? `${note} The full 3D campaign requires a WebGL2-capable browser.`
+        ? `${note} The 3D mission requires a WebGL2-capable browser, so PLAY GAME is unavailable in this compatibility mode.`
         : DEFAULT_COPY.note;
+    }
+    if (this.btnPlay) {
+      this.btnPlay.classList.toggle('is-unavailable', fallback);
+      if (fallback) this.btnPlay.setAttribute('aria-disabled', 'true');
+      else this.btnPlay.removeAttribute('aria-disabled');
+    }
+    if (fallback) {
+      this.btnContinue.hidden = true;
     }
 
     this._setTelemetry('mode', modeLabel);
@@ -79,9 +334,28 @@ export class PreviewUI {
     const element = this.telemetry[key];
     if (!element) return;
     const text = String(value);
-    if (this._cache.get(key) === text) return;
-    this._cache.set(key, text);
+    if (this._cache.get(element) === text) return;
+    this._cache.set(element, text);
     element.textContent = text;
+  }
+
+  setDebugVisible(visible) {
+    if (this.telemetryDock) this.telemetryDock.hidden = !visible;
+    if (!visible && this.debugReadout) this.debugReadout.hidden = true;
+    this._debugVisible = Boolean(visible);
+  }
+
+  setDebugReadout(lines) {
+    if (!this.debugReadout || !this._debugVisible) return;
+    const text = Array.isArray(lines) ? lines.join('\n') : String(lines || '');
+    if (!text) {
+      this.debugReadout.hidden = true;
+      return;
+    }
+    this.debugReadout.hidden = false;
+    if (this._cache.get(this.debugReadout) === text) return;
+    this._cache.set(this.debugReadout, text);
+    this.debugReadout.textContent = text;
   }
 
   markReady() {
@@ -117,10 +391,368 @@ export class PreviewUI {
     window.clearTimeout(this._toastTimer);
     this.app.dataset.state = 'error';
     this.app.setAttribute('aria-busy', 'false');
+    this.app.dataset.screen = 'error';
     this.loader.hidden = true;
     if (this.toast) this.toast.hidden = true;
+    for (const layer of [this.menu, this.hud, this.pauseMenu, this.results, this.modal, this.characterPanel]) {
+      if (layer) layer.hidden = true;
+    }
     this.errorMessage.textContent = message;
     this.errorPanel.hidden = false;
     this.retryButton?.focus({ preventScroll: true });
+  }
+
+  // ---- Screen switching -----------------------------------------------------
+
+  setScreen(screen) {
+    this.screen = screen;
+    this.app.dataset.screen = screen;
+    if (this.menu) this.menu.hidden = screen !== 'menu';
+    if (this.hud) this.hud.hidden = !(screen === 'playing' || screen === 'paused');
+    if (this.pauseMenu) this.pauseMenu.hidden = screen !== 'paused';
+    if (this.results) this.results.hidden = screen !== 'result';
+    if (this.characterPanel) this.characterPanel.hidden = screen !== 'character';
+    if (screen !== 'menu' && screen !== 'paused') this.closeModal({ restoreFocus: false });
+    if (screen !== 'playing') this.hideBanner();
+    if (screen === 'menu') this.hideBanner();
+    if (screen === 'playing') this.blurActive();
+  }
+
+  setTouchMode(enabled) {
+    this.touchMode = Boolean(enabled);
+    this.app.classList.toggle('is-touch', this.touchMode);
+  }
+
+  setReducedMotion(enabled) {
+    this.app.classList.toggle('is-reduced-motion', Boolean(enabled));
+  }
+
+  setPointerLocked(locked) {
+    this.pointerLocked = Boolean(locked);
+  }
+
+  blurActive() {
+    const active = this.doc.activeElement;
+    if (!active || active === this.doc.body) return;
+    if (typeof active.blur === 'function') active.blur();
+  }
+
+  focusPrimary(screen) {
+    const focus = (element) => {
+      if (element && !element.hidden) {
+        try {
+          element.focus({ preventScroll: true });
+        } catch {
+          // Older browsers may not accept the options bag.
+        }
+      }
+    };
+    if (screen === 'paused') focus(this.btnResume);
+    else if (screen === 'result') focus(this.btnReplay?.hidden ? this.btnRetry : this.btnReplay);
+    else if (screen === 'character') focus(this.characterPanel?.querySelector('.chip-btn'));
+    else if (screen === 'menu') this.blurActive();
+  }
+
+  // ---- Modal panels ---------------------------------------------------------
+
+  openPanel(name) {
+    if (!PANELS[name] || !this.modal) return false;
+    this._modalOpener = this.doc.activeElement;
+    this.activePanel = name;
+    this.modal.dataset.panel = name;
+    if (this.modalKicker) this.modalKicker.textContent = PANELS[name].kicker;
+    if (this.modalTitle) this.modalTitle.textContent = PANELS[name].title;
+    for (const [panelName, panel] of this.panels) panel.hidden = panelName !== name;
+    this.modal.hidden = false;
+    try {
+      this.modalPanel?.focus({ preventScroll: true });
+    } catch {
+      // Focus is best-effort.
+    }
+    return true;
+  }
+
+  closeModal({ restoreFocus = true } = {}) {
+    if (!this.modal || this.modal.hidden) {
+      this.activePanel = null;
+      return;
+    }
+    this.modal.hidden = true;
+    this.activePanel = null;
+    const opener = this._modalOpener;
+    this._modalOpener = null;
+    if (restoreFocus && opener && typeof opener.focus === 'function' && opener.isConnected) {
+      try {
+        opener.focus({ preventScroll: true });
+      } catch {
+        // Ignore focus failures.
+      }
+    }
+  }
+
+  // ---- Continue / settings state -------------------------------------------
+
+  setContinue(available, checkpoint = null) {
+    if (!this.btnContinue) return;
+    if (!available) {
+      this.btnContinue.hidden = true;
+      return;
+    }
+    // Never offer CONTINUE in Canvas 2D compatibility mode.
+    if (this.app.classList.contains('is-fallback')) {
+      this.btnContinue.hidden = true;
+      return;
+    }
+    const wave = Math.min(MISSION_WAVES.length, Math.max(1, (Number(checkpoint?.waveIndex) || 0) + 1));
+    this.btnContinue.hidden = false;
+    if (this.continueNote) {
+      this.continueNote.textContent = `Wave ${wave} of ${MISSION_WAVES.length} · checkpoint`;
+    }
+  }
+
+  syncSettings(settings) {
+    if (!settings) return;
+    if (this.settingQuality) this.settingQuality.value = settings.quality;
+    if (this.settingMaster) this.settingMaster.value = String(settings.masterVolume);
+    if (this.outMaster) this.outMaster.textContent = `${Math.round(settings.masterVolume * 100)}%`;
+    if (this.settingSfx) this.settingSfx.value = String(settings.sfxVolume);
+    if (this.outSfx) this.outSfx.textContent = `${Math.round(settings.sfxVolume * 100)}%`;
+    if (this.settingSensitivity) this.settingSensitivity.value = String(settings.mouseSensitivity);
+    if (this.outSensitivity) this.outSensitivity.textContent = `${Number(settings.mouseSensitivity).toFixed(2)}×`;
+    if (this.settingShake) this.settingShake.checked = Boolean(settings.cameraShake);
+    if (this.settingReducedMotion) this.settingReducedMotion.checked = Boolean(settings.reducedMotion);
+    if (this.settingAimAssist) this.settingAimAssist.checked = Boolean(settings.touchAimAssist);
+  }
+
+  setSettingsWarning(text) {
+    if (!this.settingsWarning) return;
+    if (!text) {
+      this.settingsWarning.hidden = true;
+      this.settingsWarning.textContent = '';
+      return;
+    }
+    this.settingsWarning.hidden = false;
+    this.settingsWarning.textContent = text;
+  }
+
+  setFullscreen(active, supported) {
+    if (!this.btnFullscreen) return;
+    if (!supported) {
+      this.btnFullscreen.disabled = true;
+      this.btnFullscreen.textContent = 'Not supported here';
+      this.btnFullscreen.title = 'This browser does not expose the Fullscreen API.';
+      return;
+    }
+    this.btnFullscreen.disabled = false;
+    this.btnFullscreen.textContent = active ? 'Exit fullscreen' : 'Enter fullscreen';
+    this.btnFullscreen.title = '';
+  }
+
+  // ---- HUD ------------------------------------------------------------------
+
+  _setText(el, value) {
+    if (!el) return;
+    const text = String(value);
+    if (this._cache.get(el) === text) return;
+    this._cache.set(el, text);
+    el.textContent = text;
+  }
+
+  _setStyle(el, prop, value) {
+    if (!el) return;
+    let cache = this._styles.get(el);
+    if (!cache) {
+      cache = new Map();
+      this._styles.set(el, cache);
+    }
+    if (cache.get(prop) === value) return;
+    cache.set(prop, value);
+    el.style.setProperty(prop, value);
+  }
+
+  _setClass(el, name, on) {
+    if (!el) return;
+    let cache = this._classes.get(el);
+    if (!cache) {
+      cache = new Map();
+      this._classes.set(el, cache);
+    }
+    if (cache.get(name) === on) return;
+    cache.set(name, on);
+    el.classList.toggle(name, on);
+  }
+
+  _setHidden(el, hidden) {
+    if (!el) return;
+    if (this._hidden.get(el) === hidden) return;
+    this._hidden.set(el, hidden);
+    el.hidden = hidden;
+  }
+
+  updateHud(hud) {
+    if (!hud) return;
+    const healthPct = Math.max(0, Math.min(100, (hud.health / Math.max(1, hud.maxHealth)) * 100));
+    const shieldPct = Math.max(0, Math.min(100, (hud.shield / Math.max(1, hud.maxShield)) * 100));
+    const energyPct = Math.max(0, Math.min(100, (hud.energy / Math.max(1, hud.maxEnergy)) * 100));
+
+    this._setText(this.hudHealthValue, Math.round(hud.health));
+    this._setStyle(this.hudHealthFill, 'width', `${healthPct.toFixed(1)}%`);
+    this._setClass(this.vitalHealth, 'is-low', healthPct <= 28);
+
+    this._setText(this.hudShieldValue, Math.round(hud.shield));
+    this._setStyle(this.hudShieldFill, 'width', `${shieldPct.toFixed(1)}%`);
+    const shieldState = hud.shieldActive ? 'Active' : hud.shield <= 0.5 ? 'Depleted' : 'Ready';
+    this._setText(this.hudShieldState, shieldState);
+    this._setClass(this.vitalShield, 'is-active', Boolean(hud.shieldActive));
+    this._setClass(this.vitalShield, 'is-empty', hud.shield <= 0.5);
+
+    this._setText(this.hudEnergyValue, Math.round(hud.energy));
+    this._setStyle(this.hudEnergyFill, 'width', `${energyPct.toFixed(1)}%`);
+    this._setClass(this.vitalEnergy, 'is-low', energyPct <= 24);
+
+    this._setText(this.hudObjective, hud.objective);
+    this._setText(this.hudWave, hud.waveLabel);
+    this._setText(this.hudEnemies, hud.intermission ? 0 : hud.enemiesRemaining);
+    this._setText(this.hudTime, formatMissionTime(hud.elapsed));
+
+    const cooldown = Math.max(0, Number(hud.shockwaveCooldown) || 0);
+    const cooldownMax = Math.max(0.1, Number(hud.shockwaveCooldownMax) || 1);
+    const cooling = cooldown > 0.04;
+    const abilityReady = Boolean(hud.shockwaveReady);
+    this._setText(
+      this.hudAbilityCd,
+      cooling ? `${cooldown.toFixed(1)}s` : abilityReady ? 'Ready' : 'Low energy',
+    );
+    const abilityPct = cooling ? Math.max(0, Math.min(1, 1 - cooldown / cooldownMax)) * 100 : 100;
+    this._setStyle(this.hudAbilityFill, 'width', `${abilityPct.toFixed(1)}%`);
+    this._setClass(this.ability, 'is-ready', abilityReady);
+    this._setClass(this.ability, 'is-cooling', cooling);
+    this._setClass(this.ability, 'is-drained', !cooling && !abilityReady);
+
+    // Crosshair + hit confirmation.
+    this._setClass(this.crosshair, 'is-target', Boolean(hud.crosshairTarget));
+    this._setClass(this.crosshair, 'is-aiming', Boolean(hud.aiming));
+    const hitShown = hud.hitMarker > 0.05;
+    this._setClass(this.crosshair, 'is-hit', hitShown);
+    this._setClass(this.crosshair, 'is-kill', hitShown && Boolean(hud.hitMarkerKill));
+
+    // Directional damage arrows.
+    for (const [dir, arrow] of this.damageArrows) {
+      const value = Math.max(0, Math.min(1, hud.damageIndicators?.[dir] ?? 0));
+      this._setStyle(arrow, 'opacity', value > 0.01 ? (0.2 + value * 0.8).toFixed(2) : '0');
+      this._setClass(arrow, 'is-active', value > 0.01);
+    }
+
+    // Screen-edge feedback.
+    this._setStyle(this.hud, '--damage-flash', Math.max(0, Math.min(1, hud.damageFlash || 0)).toFixed(2));
+    this._setStyle(this.hud, '--shield-flash', Math.max(0, Math.min(1, hud.shieldFlash || 0)).toFixed(2));
+    this._setClass(this.hud, 'is-low-health', Boolean(hud.lowHealth));
+    this._setClass(this.hud, 'is-shielded', Boolean(hud.shieldActive));
+
+    // Touch buttons mirror ability + shield state.
+    this._setClass(this.touchShockButton, 'is-cooling', cooling);
+    this._setClass(this.touchShockButton, 'is-drained', !cooling && !abilityReady);
+    this._setClass(this.touchShieldButton, 'is-active', Boolean(hud.shieldActive));
+    this._setText(
+      this.touchShockCd,
+      cooling ? `${cooldown.toFixed(1)}s` : abilityReady ? 'Ready' : 'No energy',
+    );
+    this._setText(this.touchShieldState, hud.shieldActive ? 'Active' : hud.shield > 0.5 ? 'Hold' : 'Depleted');
+
+    // Pointer-lock hint: only while actually playing with a mouse.
+    const showHint = this.screen === 'playing' && !hud.pointerLocked && !hud.touchMode;
+    this._setHidden(this.pointerHint, !showHint);
+    this._setText(
+      this.hudTip,
+      hud.touchMode
+        ? 'Left stick move · right drag look · FIRE / SHIELD / JUMP / SHOCK'
+        : 'LMB fire · RMB aim · E shield · Space jump · F dodge · Q shockwave',
+    );
+  }
+
+  showBanner({ kicker = '', title = '', copy = '', tone = 'wave', duration = 2600 } = {}) {
+    if (!this.banner) return;
+    window.clearTimeout(this._bannerTimer);
+    this.banner.dataset.tone = tone;
+    this._setText(this.bannerKicker, kicker);
+    this._setText(this.bannerTitle, title);
+    this._setText(this.bannerCopy, copy);
+    this.banner.hidden = false;
+    // Restart the CSS entrance animation for consecutive banners.
+    this.banner.classList.remove('is-visible');
+    void this.banner.offsetWidth;
+    this.banner.classList.add('is-visible');
+    this._bannerTimer = window.setTimeout(() => {
+      this.banner.classList.remove('is-visible');
+      this._bannerTimer = window.setTimeout(() => {
+        if (!this.banner.classList.contains('is-visible')) this.banner.hidden = true;
+      }, 320);
+    }, duration);
+  }
+
+  hideBanner() {
+    window.clearTimeout(this._bannerTimer);
+    if (!this.banner) return;
+    this.banner.classList.remove('is-visible');
+    this.banner.hidden = true;
+  }
+
+  // ---- Pause / results / character -----------------------------------------
+
+  setPauseReason(reason) {
+    if (!this.pauseCopy) return;
+    this.pauseCopy.textContent = PAUSE_COPY[reason] || PAUSE_COPY.default;
+  }
+
+  showResult(result, meta = {}) {
+    const victory = result.outcome === 'victory';
+    const total = meta.totalEnemies || totalEnemiesInWaves(MISSION_WAVES);
+    if (this.results) this.results.dataset.outcome = result.outcome;
+    this._setText(this.resultKicker, victory ? 'Mission complete' : 'Mission failed');
+    this._setText(this.resultTitle, victory ? 'FIRST CONTACT SECURED' : 'AEGIS-7 SIGNAL LOST');
+    this._setText(
+      this.resultSubtitle,
+      victory
+        ? 'All three drone waves are neutralised. The research campus holds.'
+        : 'Suit integrity reached zero. Retry from the start of the current wave.',
+    );
+    this._setText(this.resultTime, formatPreciseTime(result.timeSeconds));
+    this._setText(this.resultEnemies, `${result.enemiesDefeated} / ${total}`);
+    this._setText(this.resultHealth, `${Math.round(result.healthRemaining)} / 100`);
+    this._setText(this.resultScore, String(Math.round(result.score)));
+    this._setText(
+      this.resultBreakdown,
+      `Drones +${Math.round(result.defeatedScore || 0)} · Health +${Math.round(result.healthBonus || 0)} · Time +${Math.round(result.timeBonus || 0)}`,
+    );
+
+    let saveText;
+    if (victory) {
+      saveText = meta.storageAvailable
+        ? `Mission completion saved in this browser. Best score: ${Math.round(meta.bestScore || result.score)}.`
+        : 'Browser storage is unavailable, so this completion will not survive a reload.';
+    } else if (meta.checkpoint) {
+      const wave = (Number(meta.checkpoint.waveIndex) || 0) + 1;
+      saveText = meta.storageAvailable
+        ? `Checkpoint kept for Wave ${wave} of ${MISSION_WAVES.length}. Retry resumes at the start of that wave.`
+        : `Retry resumes at Wave ${wave}, but browser storage is unavailable, so the checkpoint lasts for this session only.`;
+    } else {
+      saveText = 'No checkpoint is available. Use Return to Menu to start again.';
+    }
+    this._setText(this.resultSave, saveText);
+
+    if (this.btnReplay) this.btnReplay.hidden = !victory;
+    if (this.btnRetry) this.btnRetry.hidden = victory;
+  }
+
+  _setActiveChip(attribute, value) {
+    if (!this.characterPanel) return;
+    for (const button of this.characterPanel.querySelectorAll(`[${attribute}]`)) {
+      button.classList.toggle('is-active', button.getAttribute(attribute) === value);
+    }
+  }
+
+  setCharacterState({ view = null, pose = null } = {}) {
+    if (view) this._setActiveChip('data-view', view);
+    if (pose) this._setActiveChip('data-pose', pose);
   }
 }

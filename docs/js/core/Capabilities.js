@@ -6,10 +6,20 @@
 export function parseOptions(search = '') {
   const params = new URLSearchParams(search);
   const qualityParam = (params.get('quality') || '').toLowerCase();
+  const debugParam = (params.get('debug') || '').toLowerCase();
+  // ?debug=character opens the development-only AEGIS-7 viewer.
+  // ?debug=stats (or ?debug=1 / ?debug=all) reveals optional telemetry.
+  const debug =
+    debugParam === 'character'
+      ? 'character'
+      : ['stats', '1', 'true', 'all'].includes(debugParam)
+        ? 'stats'
+        : null;
   return {
     quality: ['low', 'medium', 'high'].includes(qualityParam) ? qualityParam : null,
     renderer: params.get('renderer') === '2d' ? '2d' : 'auto',
     adaptive: params.get('adaptive') !== '0',
+    debug,
   };
 }
 

@@ -1,0 +1,1258 @@
+/**
+ * INCURSION 2227 — "FIRST CONTACT" playable mission session.
+ * Owns the 120 m district, AEGIS-7 avatar, third-person camera, wave logic,
+ * combat resolution, pooled effects and HUD snapshot generation.
+ * Simulation runs on a fixed 1/60 s step; presentation (camera, animation,
+ * particles) is updated once per rendered frame.
+ */
+import * as THREE from '../../vendor/three/three.module.min.js';
+import { City } from './City.js';
+import { AegisModel } from './AegisModel.js';
+import { AegisAnimator } from './AegisAnimator.js';
+import { PlayerState, PLAYER_STATS } from './PlayerState.js';
+import {
+  ARENA_HALF,
+  PLAYER_RADIUS,
+  createPlayerPhysicsState,
+  playerSpeed,
+  resetPlayerPhysics,
+  stepPlayerPhysics,
+} from './PlayerPhysics.js';
+import { MissionState } from './Mission.js';
+import { DroneSystem } from './DroneSystem.js';
+import { Effects, EFFECT_PALETTE } from './Effects.js';
+import {
+  cameraBoomFraction,
+  clamp,
+  nearestColliderHit,
+  resolveCircleAabb,
+} from './Collision.js';
+
+export const FIXED_STEP = 1 / 60;
+export const RIFLE = Object.freeze({
+  damage: 20,
+  cooldown: 0.16,
+  range: 72,
+  hipSpread: 0.0085,
+});
+export const SHOCKWAVE = Object.freeze({
+  radius: 7.2,
+  damage: 45,
+});
+export const PLAYER_SPAWN = Object.freeze({ x: 0, y: 0, z: -17, yaw: 0 });
+const CAMERA_MIN_PITCH = -0.32;
+const CAMERA_MAX_PITCH = 1.02;
+const WAVE_DELAY = 2.35;
+const VICTORY_DELAY = 1.15;
+const DEFEAT_DELAY = 1.05;
+
+function wrapAngle(angle) {
+  while (angle > Math.PI) angle -= Math.PI * 2;
+  while (angle < -Math.PI) angle += Math.PI * 2;
+  return angle;
+}
+
+function shortestAngle(from, to) {
+  return wrapAngle(to - from);
+}
+
+export class GameSession {
+  /**
+   * @param {THREE.WebGLRenderer} renderer
+   * @param {object} profile quality profile
+   * @param {object} options
+   */
+  constructor(renderer, profile, options = {}) {
+    this.renderer = renderer;
+    this.profile = profile;
+    this.input = options.input;
+    this.audio = options.audio || null;
+    this.settings = options.settings || {};
+    this._getSettings = typeof options.getSettings === 'function' ? options.getSettings : () => this.settings;
+    this.reducedMotion = Boolean(options.reducedMotion);
+    this.checkpoint = options.checkpoint || null;
+
+    this.onWaveStart = typeof options.onWaveStart === 'function' ? options.onWaveStart : () => {};
+    this.onWaveClear = typeof options.onWaveClear === 'function' ? options.onWaveClear : () => {};
+    this.onCheckpoint = typeof options.onCheckpoint === 'function' ? options.onCheckpoint : () => {};
+    this.onResult = typeof options.onResult === 'function' ? options.onResult : () => {};
+    this.onKill = typeof options.onKill === 'function' ? options.onKill : () => {};
+    this.onPlayerDamaged = typeof options.onPlayerDamaged === 'function' ? options.onPlayerDamaged : () => {};
+
+    // ---- World ------------------------------------------------------------
+    this.city = new City(renderer, profile, { reducedMotion: this._isReducedMotion() });
+    this.scene = this.city.scene;
+    this.colliders = this.city.colliders;
+
+    const maxParticles = profile.tier === 'high' ? 320 : profile.tier === 'medium' ? 250 : 200;
+    this.effects = new Effects(this.scene, { maxParticles });
+    this.drones = new DroneSystem({
+      colliders: this.colliders,
+      arenaHalf: ARENA_HALF,
+      onEvent: (type, payload) => this._onDroneEvent(type, payload),
+    });
+    this.scene.add(this.drones.group);
+
+    // ---- AEGIS-7 avatar ---------------------------------------------------
+    this.playerModel = new AegisModel();
+    this.scene.add(this.playerModel.root);
+    this.animator = new AegisAnimator(this.playerModel, { reducedMotion: this._isReducedMotion() });
+    this._buildAvatarExtras();
+
+    // ---- Camera -----------------------------------------------------------
+    this.camera = new THREE.PerspectiveCamera(64, 1, 0.08, 280);
+    this.camYaw = PLAYER_SPAWN.yaw + Math.PI;
+    this.camPitch = 0.25;
+    this.currentFov = 64;
+    this._lookIdle = 0;
+    this._recentering = false;
+    this._recenterTarget = this.camYaw;
+    this._shake = 0;
+    this._shakeTime = 0;
+
+    // ---- State ------------------------------------------------------------
+    this.player = new PlayerState();
+    this.physics = createPlayerPhysicsState();
+    this.mission = new MissionState();
+    this.modelYaw = PLAYER_SPAWN.yaw;
+    this.waveActive = false;
+    this.waveCheckpoint = null;
+    this.nextWaveTimer = 0;
+    this.victoryTimer = 0;
+    this.defeatTimer = 0;
+    this.pendingOutcome = null;
+    this.finished = false;
+    this.result = null;
+    this.accumulator = 0;
+    this.visualTime = 0;
+    this.fireCooldown = 0;
+    this.fireFacingTimer = 0;
+    this.recoil = 0;
+    this.shieldFlash = 0;
+    this.damageFlash = 0;
+    this.hitMarkerTimer = 0;
+    this.hitMarkerKill = false;
+    this.lowHealthBeepTimer = 0;
+    this.crosshairTarget = false;
+    this.shotSequence = 0;
+    this.shockwaveSequence = 0;
+    this._spreadSeed = 0x2227;
+    this.movingRecently = false;
+    this.damageIndicators = { front: 0, right: 0, back: 0, left: 0 };
+    this.pending = { jump: false, dodge: false, shockwave: false, recenter: false };
+    this._wasLanded = false;
+    this._lastAimHeld = false;
+
+    // Preallocated scratch objects.
+    this._v1 = new THREE.Vector3();
+    this._v2 = new THREE.Vector3();
+    this._v3 = new THREE.Vector3();
+    this._pivot = new THREE.Vector3();
+    this._offset = new THREE.Vector3();
+    this._camPos = new THREE.Vector3();
+    this._camDir = new THREE.Vector3();
+    this._shotDir = new THREE.Vector3();
+    this._camRight = new THREE.Vector3();
+    this._camUp = new THREE.Vector3();
+    this._muzzlePos = new THREE.Vector3();
+    this._lookTarget = new THREE.Vector3();
+
+    const width = renderer.domElement.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+    const height = renderer.domElement.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
+    this.resize(width, height);
+
+    this._resetRun();
+    if (this.checkpoint) this._applyCheckpoint(this.checkpoint);
+    this._beginWave();
+  }
+
+  _isReducedMotion() {
+    return Boolean(this.reducedMotion || this._getSettings().reducedMotion);
+  }
+
+  setReducedMotion(reducedMotion) {
+    this.reducedMotion = Boolean(reducedMotion);
+    const effective = this._isReducedMotion();
+    this.city.setReducedMotion(effective);
+    this.animator.setReducedMotion(effective);
+  }
+
+  _buildAvatarExtras() {
+    // Contact shadow blob.
+    const shadowGeo = new THREE.PlaneGeometry(1.9, 1.9);
+    this._shadowMesh = new THREE.Mesh(shadowGeo, this.city.materials.contactShadow);
+    this._shadowMesh.rotation.x = -Math.PI / 2;
+    this._shadowMesh.position.set(PLAYER_SPAWN.x, 0.075, PLAYER_SPAWN.z);
+    this._shadowMesh.renderOrder = 0;
+    this.scene.add(this._shadowMesh);
+
+    // Cyan energy shield shell around the suit.
+    this.shieldGroup = new THREE.Group();
+    this.shieldGroup.name = 'Aegis-Energy-Shield';
+    this.shieldGroup.visible = false;
+    this._shieldGeometry = new THREE.SphereGeometry(1.18, 20, 14);
+    this._shieldMaterial = new THREE.MeshBasicMaterial({
+      color: 0x39e6ff,
+      transparent: true,
+      opacity: 0.12,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    this._shieldWireMaterial = new THREE.MeshBasicMaterial({
+      color: 0x9cefff,
+      transparent: true,
+      opacity: 0.16,
+      wireframe: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    const shell = new THREE.Mesh(this._shieldGeometry, this._shieldMaterial);
+    const wire = new THREE.Mesh(this._shieldGeometry, this._shieldWireMaterial);
+    wire.scale.setScalar(1.035);
+    this.shieldGroup.add(shell, wire);
+    this.shieldGroup.renderOrder = 3;
+    this.scene.add(this.shieldGroup);
+
+    // Jetpack exhaust flames shown while airborne / dodging.
+    this._jetGeometry = new THREE.ConeGeometry(0.058, 0.42, 8, 1, true);
+    this._jetGeometry.rotateX(Math.PI);
+    this._jetMaterial = new THREE.MeshBasicMaterial({
+      color: 0x74efff,
+      transparent: true,
+      opacity: 0.82,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this._jetFlames = [];
+    const jetpack = this.playerModel.groups.Jetpack;
+    for (const side of [-1, 1]) {
+      const flame = new THREE.Mesh(this._jetGeometry, this._jetMaterial);
+      flame.position.set(side * 0.125, -0.5, -0.08);
+      flame.visible = false;
+      jetpack.add(flame);
+      this._jetFlames.push(flame);
+    }
+  }
+
+  // ---- Lifecycle ----------------------------------------------------------
+
+  resize(width, height) {
+    const w = Math.max(1, Number(width) || 1);
+    const h = Math.max(1, Number(height) || 1);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.effects.setViewportHeight(this.renderer.domElement.height || 720);
+  }
+
+  _resetRun() {
+    this.mission.reset();
+    this.player.reset();
+    resetPlayerPhysics(this.physics, PLAYER_SPAWN);
+    this.modelYaw = PLAYER_SPAWN.yaw;
+    this.camYaw = PLAYER_SPAWN.yaw + Math.PI;
+    this.camPitch = 0.25;
+    this.currentFov = 64;
+    this.camera.fov = 64;
+    this.camera.updateProjectionMatrix();
+    this._lookIdle = 0;
+    this._recentering = false;
+    this._shake = 0;
+    this.fireCooldown = 0;
+    this.fireFacingTimer = 0;
+    this.recoil = 0;
+    this.shieldFlash = 0;
+    this.damageFlash = 0;
+    this.hitMarkerTimer = 0;
+    this.hitMarkerKill = false;
+    this.lowHealthBeepTimer = 0;
+    this.crosshairTarget = false;
+    this.waveActive = false;
+    this.nextWaveTimer = 0;
+    this.victoryTimer = 0;
+    this.defeatTimer = 0;
+    this.pendingOutcome = null;
+    this.finished = false;
+    this.result = null;
+    this.accumulator = 0;
+    this.damageIndicators.front = 0;
+    this.damageIndicators.right = 0;
+    this.damageIndicators.back = 0;
+    this.damageIndicators.left = 0;
+    this.pending.jump = false;
+    this.pending.dodge = false;
+    this.pending.shockwave = false;
+    this.pending.recenter = false;
+    this.movingRecently = false;
+    this.drones.clearAll();
+    this.effects.reset();
+    this.animator.reset();
+    if (this.shieldGroup) this.shieldGroup.visible = false;
+    if (this.audio) this.audio.updateDroneHum(false, 0);
+    this._syncAvatar(0);
+    this._updateCamera(0);
+  }
+
+  _applyCheckpoint(checkpoint) {
+    if (!checkpoint) return false;
+    if (!this.mission.restoreCheckpoint(checkpoint)) return false;
+    this.player.reset({
+      health: checkpoint.health,
+      energy: checkpoint.energy,
+      shield: checkpoint.shield,
+    });
+    return true;
+  }
+
+  _emitCheckpoint() {
+    this.waveCheckpoint = this.mission.makeCheckpoint(this.player.snapshot());
+    this.onCheckpoint({ ...this.waveCheckpoint });
+  }
+
+  _beginWave() {
+    const wave = this.mission.wave;
+    this.waveActive = true;
+    this.nextWaveTimer = 0;
+    this.pending.jump = false;
+    this.pending.dodge = false;
+    this.pending.shockwave = false;
+    this.drones.spawnWave(wave);
+    this._emitCheckpoint();
+    const info = {
+      index: wave.index,
+      label: wave.label,
+      title: wave.title,
+      brief: wave.brief,
+      number: this.mission.waveNumber,
+      count: this.mission.waveCount,
+      enemies: wave.enemies.length,
+    };
+    this.onWaveStart(info);
+    if (this.audio) this.audio.playWaveStart();
+  }
+
+  /** Restores the start-of-wave checkpoint after a defeat or from pause. */
+  retryCheckpoint() {
+    const cp = this.waveCheckpoint ? { ...this.waveCheckpoint } : null;
+    this._resetRun();
+    if (cp) this._applyCheckpoint(cp);
+    this._beginWave();
+  }
+
+  /** Starts the whole mission again from Wave 1. */
+  restartMission() {
+    this._resetRun();
+    this._beginWave();
+  }
+
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    if (this.paused && this.audio) this.audio.updateDroneHum(false, 0);
+  }
+
+  _emitSound(name, ...args) {
+    if (!this.audio) return;
+    const fn = this.audio[name];
+    if (typeof fn === 'function') fn.apply(this.audio, args);
+  }
+
+  // ---- Per-frame update ---------------------------------------------------
+
+  update(dt) {
+    if (this.finished) return;
+    const stepDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1);
+
+    // Presses are latched until a fixed step consumes them.
+    if (this.input) {
+      const presses = this.input.consumePresses();
+      if (presses.jump) this.pending.jump = true;
+      if (presses.dodge) this.pending.dodge = true;
+      if (presses.shockwave) this.pending.shockwave = true;
+      if (presses.recenter) this.pending.recenter = true;
+    }
+    this._applyLook(stepDt);
+    // Refresh the camera before simulation so hitscan rays use this frame's aim.
+    this._updateCamera(0);
+
+    this.accumulator += stepDt;
+    let steps = 0;
+    while (this.accumulator >= FIXED_STEP && steps < 5) {
+      this._step(FIXED_STEP);
+      this.accumulator -= FIXED_STEP;
+      steps += 1;
+      if (this.finished) break;
+    }
+    if (steps >= 5) this.accumulator = 0;
+    if (!Number.isFinite(this.accumulator)) this.accumulator = 0;
+    if (this.finished) return;
+
+    this._updatePresentation(stepDt);
+  }
+
+  _applyLook(dt) {
+    if (!this.input) return;
+    const { dx, dy } = this.input.consumeLook();
+    const settings = this._getSettings();
+    const sensitivity = clamp(Number(settings.mouseSensitivity) || 1, 0.25, 3);
+    const base = (this.input.touchMode ? 0.0033 : 0.00215) * sensitivity;
+    const canControl = this.pendingOutcome === null && this.player.isAlive;
+
+    if (canControl && (dx !== 0 || dy !== 0)) {
+      this.camYaw -= dx * base;
+      this.camPitch = clamp(this.camPitch + dy * base * 0.86, CAMERA_MIN_PITCH, CAMERA_MAX_PITCH);
+      this._lookIdle = 0;
+      this._recentering = false;
+    } else {
+      this._lookIdle += dt;
+    }
+
+    if (this.pending.recenter) {
+      this.pending.recenter = false;
+      if (canControl) {
+        this._recentering = true;
+        this._recenterTarget = this.modelYaw + Math.PI;
+      }
+    }
+
+    if (this._recentering && canControl) {
+      const delta = shortestAngle(this.camYaw, this._recenterTarget);
+      const blend = 1 - Math.exp(-Math.max(dt, 0.0001) * 8);
+      this.camYaw += delta * blend;
+      if (Math.abs(delta) < 0.008) this._recentering = false;
+    } else if (
+      canControl &&
+      this._lookIdle > 2.2 &&
+      this.movingRecently &&
+      this.input &&
+      !this.input.aimHeld
+    ) {
+      // Gentle auto-recenter after a period without camera input while moving.
+      const delta = shortestAngle(this.camYaw, this.modelYaw + Math.PI);
+      if (Math.abs(delta) > 0.4) {
+        this.camYaw += delta * (1 - Math.exp(-Math.max(dt, 0.0001) * 1.15));
+      }
+    }
+    this.camYaw = wrapAngle(this.camYaw);
+  }
+
+  _step(dt) {
+    const input = this.input;
+    const settings = this._getSettings();
+    const alive = this.player.isAlive;
+
+    // Decay transient feedback timers.
+    this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    this.fireFacingTimer = Math.max(0, this.fireFacingTimer - dt);
+    this.recoil *= Math.exp(-dt * 11);
+    if (this.recoil < 0.001) this.recoil = 0;
+    this.shieldFlash = Math.max(0, this.shieldFlash - dt * 4.2);
+    this.damageFlash = Math.max(0, this.damageFlash - dt * 2.4);
+    this.hitMarkerTimer = Math.max(0, this.hitMarkerTimer - dt);
+    for (const key of ['front', 'right', 'back', 'left']) {
+      this.damageIndicators[key] = Math.max(0, this.damageIndicators[key] - dt * 1.35);
+    }
+
+    if (this.mission.isActive) this.mission.advance(dt);
+
+    const move = input ? input.getMove() : { forward: 0, strafe: 0, magnitude: 0, sprint: false };
+    const aimHeld = Boolean(input && input.aimHeld && alive && this.pendingOutcome === null);
+    const fwdX = -Math.sin(this.camYaw);
+    const fwdZ = -Math.cos(this.camYaw);
+    const rightX = Math.cos(this.camYaw);
+    const rightZ = -Math.sin(this.camYaw);
+    const intentX = fwdX * move.forward + rightX * move.strafe;
+    const intentZ = fwdZ * move.forward + rightZ * move.strafe;
+    this.movingRecently = move.magnitude > 0.35;
+
+    const wantJump = this.pending.jump;
+    const wantDodge = this.pending.dodge;
+    const wantShock = this.pending.shockwave;
+    if (alive && this.pendingOutcome === null) {
+      this.pending.jump = false;
+      this.pending.dodge = false;
+      this.pending.shockwave = false;
+    } else {
+      this.pending.jump = false;
+      this.pending.dodge = false;
+      this.pending.shockwave = false;
+    }
+
+    if (alive) {
+      // --- Movement, collisions, jump and dodge ---------------------------
+      let dodgeX = intentX;
+      let dodgeZ = intentZ;
+      if (Math.hypot(dodgeX, dodgeZ) < 0.05) {
+        dodgeX = Math.sin(this.modelYaw);
+        dodgeZ = Math.cos(this.modelYaw);
+      }
+      const wasGrounded = this.physics.grounded;
+      const prevDodgeCount = this.physics.dodgeCount;
+      stepPlayerPhysics(
+        this.physics,
+        {
+          moveX: intentX,
+          moveZ: intentZ,
+          sprint: move.sprint && !aimHeld,
+          jump: wantJump && this.pendingOutcome === null,
+          dodge: wantDodge && this.pendingOutcome === null,
+          dodgeX,
+          dodgeZ,
+        },
+        dt,
+        {
+          colliders: this.colliders,
+          arenaHalf: ARENA_HALF,
+          radius: PLAYER_RADIUS,
+          stats: PLAYER_STATS,
+        },
+      );
+
+      if (wasGrounded && !this.physics.grounded && this.physics.vy > 0) {
+        this._emitSound('playJump');
+        this.effects.spawnBurst(this.physics.x, this.physics.y + 0.12, this.physics.z, {
+          count: 8,
+          colors: [EFFECT_PALETTE.cyan, EFFECT_PALETTE.cyanSoft],
+          speedMin: 1.2,
+          speedMax: 3.4,
+          size: 0.17,
+          life: 0.3,
+          gravity: -0.8,
+          drag: 3,
+          upBias: -0.55,
+        });
+      }
+      if (this.physics.dodgeCount > prevDodgeCount) {
+        this._emitSound('playDodge');
+        this._addShake(0.12);
+        this.effects.spawnRing(this.physics.x, 0.14, this.physics.z, {
+          startScale: 0.45,
+          endScale: 2.6,
+          duration: 0.32,
+          color: 0x39e6ff,
+          opacity: 0.6,
+          horizontal: true,
+        });
+      }
+      if (this.physics.landedImpact > 2.5) this._wasLanded = true;
+
+      // --- Energy shield ---------------------------------------------------
+      const holdShield = Boolean(input && input.shieldHeld) && this.pendingOutcome === null;
+      const wasRaised = this.player.shieldRaised;
+      this.player.setShield(holdShield);
+      const becameRaised = this.player.shieldRaised;
+      if (!wasRaised && becameRaised) {
+        this._emitSound('playShieldOn');
+        this.effects.spawnRing(this.physics.x, this.physics.y + 0.16, this.physics.z, {
+          startScale: 0.85,
+          endScale: 3.0,
+          duration: 0.36,
+          color: 0x39e6ff,
+          opacity: 0.62,
+          horizontal: true,
+        });
+      }
+      this.player.update(dt);
+      if (becameRaised && !this.player.shieldRaised && holdShield) {
+        // Depleted while holding: feedback for a forced collapse.
+        this._emitSound('playShieldBreak');
+        this._addShake(0.2);
+        this.effects.spawnBurst(this.physics.x, this.physics.y + 1.05, this.physics.z, {
+          count: 14,
+          colors: [EFFECT_PALETTE.cyan, EFFECT_PALETTE.cyanSoft, EFFECT_PALETTE.ivory],
+          speedMin: 3,
+          speedMax: 7,
+          size: 0.2,
+          life: 0.36,
+          gravity: 1.2,
+          drag: 2.6,
+        });
+      }
+
+      // --- Shockwave ability ------------------------------------------------
+      if (wantShock && this.pendingOutcome === null && this.player.tryShockwave()) {
+        this._triggerShockwave();
+      }
+
+      // --- Facing ----------------------------------------------------------
+      let desiredYaw = this.modelYaw;
+      const startFacing = aimHeld || this.fireFacingTimer > 0;
+      if (aimHeld) desiredYaw = Math.atan2(fwdX, fwdZ);
+      else if (move.magnitude > 0.12) desiredYaw = Math.atan2(intentX, intentZ);
+      else if (this.fireFacingTimer > 0) desiredYaw = Math.atan2(fwdX, fwdZ);
+      const turnRate = startFacing ? 19 : 12.5;
+      this.modelYaw = wrapAngle(
+        this.modelYaw + shortestAngle(this.modelYaw, desiredYaw) * (1 - Math.exp(-dt * turnRate)),
+      );
+
+      // --- Firing -----------------------------------------------------------
+      if (
+        input &&
+        input.fireHeld &&
+        this.fireCooldown <= 0 &&
+        this.mission.isActive &&
+        this.pendingOutcome === null
+      ) {
+        this._tryFire(aimHeld);
+      }
+
+      // --- Low health warning beep -----------------------------------------
+      if (this.player.health > 0 && this.player.health <= 25) {
+        this.lowHealthBeepTimer -= dt;
+        if (this.lowHealthBeepTimer <= 0) {
+          this.lowHealthBeepTimer = 1.9;
+          this._emitSound('playLowHealth');
+        }
+      } else {
+        this.lowHealthBeepTimer = 0;
+      }
+    } else {
+      this.player.update(dt);
+    }
+
+    // --- Drones and hostile projectiles ------------------------------------
+    const dronesMayAct = this.pendingOutcome === null && alive;
+    this.drones.update(dt, this.visualTime, {
+      x: this.physics.x,
+      y: this.physics.y,
+      z: this.physics.z,
+      vx: this.physics.vx,
+      vz: this.physics.vz,
+      alive: dronesMayAct,
+      invulnerable: this.physics.invulnerableTimer > 0,
+    });
+
+    // --- Wave progression --------------------------------------------------
+    if (this.pendingOutcome === null && this.mission.isActive) {
+      if (this.waveActive && this.drones.aliveCount === 0) {
+        const finishedWave = this.mission.wave;
+        const info = this.mission.completeWave();
+        this.waveActive = false;
+        this.pending.jump = false;
+        this.pending.dodge = false;
+        this.pending.shockwave = false;
+        if (info.victory) {
+          this.pendingOutcome = 'victory';
+          this.victoryTimer = VICTORY_DELAY;
+          this.onWaveClear({ wave: finishedWave, victory: true });
+        } else {
+          this.nextWaveTimer = WAVE_DELAY;
+          this.onWaveClear({ wave: finishedWave, victory: false });
+        }
+      } else if (!this.waveActive && this.nextWaveTimer > 0) {
+        this.nextWaveTimer -= dt;
+        if (this.nextWaveTimer <= 0) {
+          this.nextWaveTimer = 0;
+          if (this.pendingOutcome === null && this.player.isAlive) this._beginWave();
+        }
+      }
+    }
+
+    // --- Deferred result transitions ---------------------------------------
+    if (this.pendingOutcome === 'victory') {
+      this.victoryTimer -= dt;
+      if (this.victoryTimer <= 0) this._finish('victory');
+    } else if (this.pendingOutcome === 'defeat') {
+      this.defeatTimer -= dt;
+      if (this.defeatTimer <= 0) this._finish('defeat');
+    }
+    void settings;
+  }
+
+  _addShake(amount) {
+    const settings = this._getSettings();
+    if (!settings.cameraShake || this._isReducedMotion()) return;
+    this._shake = Math.min(1.4, Math.max(this._shake, 0) + amount);
+  }
+
+  _triggerShockwave() {
+    const id = ++this.shockwaveSequence;
+    const x = this.physics.x;
+    const z = this.physics.z;
+    this._emitSound('playShockwave');
+    this._addShake(0.42);
+    this.effects.spawnRing(x, 0.16, z, {
+      startScale: 0.85,
+      endScale: SHOCKWAVE.radius * 1.42,
+      duration: 0.52,
+      color: 0x39e6ff,
+      opacity: 0.92,
+      horizontal: true,
+    });
+    this.effects.spawnRing(x, 1.02, z, {
+      startScale: 0.8,
+      endScale: SHOCKWAVE.radius * 1.08,
+      duration: 0.42,
+      color: 0x9cefff,
+      opacity: 0.55,
+      horizontal: false,
+    });
+    this.effects.spawnBurst(x, 1.05, z, {
+      count: 20,
+      colors: [EFFECT_PALETTE.cyan, EFFECT_PALETTE.cyanSoft, EFFECT_PALETTE.ivory],
+      speedMin: 4,
+      speedMax: 9,
+      size: 0.22,
+      life: 0.36,
+      gravity: 0.4,
+      drag: 3.2,
+      upBias: 0.08,
+    });
+    const hits = this.drones.applyShockwave(
+      this.physics.x,
+      this.physics.y,
+      this.physics.z,
+      SHOCKWAVE.radius,
+      SHOCKWAVE.damage,
+      id,
+    );
+    let anyDestroyed = false;
+    for (const hit of hits) {
+      if (hit.result.destroyed) anyDestroyed = true;
+    }
+    if (hits.length > 0) {
+      this._showHitMarker(anyDestroyed);
+      this._emitSound('playHitConfirm');
+    }
+  }
+
+  _nextSpread() {
+    this._spreadSeed = (Math.imul(this._spreadSeed, 1664525) + 1013904223) >>> 0;
+    return this._spreadSeed / 4294967296 - 0.5;
+  }
+
+  _tryFire(aimHeld) {
+    if (!this.player.consumeShotEnergy(PLAYER_STATS.fireEnergyCost)) {
+      this.fireCooldown = 0.22;
+      return;
+    }
+    this.fireCooldown = RIFLE.cooldown;
+    this.fireFacingTimer = 0.7;
+    this.recoil = Math.min(1.25, this.recoil + 0.72);
+    this.shotSequence += 1;
+    const settings = this._getSettings();
+
+    this.camera.getWorldDirection(this._shotDir);
+    const origin = this.camera.position;
+    const ox = origin.x;
+    const oy = origin.y;
+    const oz = origin.z;
+    let aimAssist = null;
+
+    // Optional touch aim assist: magnetic cone toward the nearest visible drone.
+    if (this.input && this.input.touchMode && settings.touchAimAssist !== false) {
+      const candidate = this.drones.findAimAssistTarget(
+        ox, oy, oz,
+        this._shotDir.x, this._shotDir.y, this._shotDir.z,
+        RIFLE.range,
+        0.15,
+      );
+      if (candidate) {
+        const dx = candidate.drone.x - ox;
+        const dy = candidate.drone.y - oy;
+        const dz = candidate.drone.z - oz;
+        const dist = Math.hypot(dx, dy, dz) || 1;
+        const block = nearestColliderHit(ox, oy, oz, dx / dist, dy / dist, dz / dist, dist - 0.8, this.colliders);
+        if (!block) {
+          this._shotDir.set(dx / dist, dy / dist, dz / dist);
+          aimAssist = candidate.drone;
+        }
+      }
+    }
+
+    if (!aimHeld && !aimAssist) {
+      // Deterministic pseudo-random hip-fire spread (no allocations).
+      const spread = RIFLE.hipSpread;
+      const ox2 = this._nextSpread() * 2 * spread;
+      const oy2 = this._nextSpread() * 2 * spread;
+      this._camRight.crossVectors(this._shotDir, THREE.Object3D.DEFAULT_UP).normalize();
+      this._camUp.crossVectors(this._camRight, this._shotDir).normalize();
+      this._shotDir.addScaledVector(this._camRight, ox2).addScaledVector(this._camUp, oy2).normalize();
+    }
+
+    const worldHit = nearestColliderHit(
+      ox, oy, oz,
+      this._shotDir.x, this._shotDir.y, this._shotDir.z,
+      RIFLE.range,
+      this.colliders,
+    );
+    const worldT = worldHit ? worldHit.t : RIFLE.range;
+    const droneHit = this.drones.findShotTarget(
+      ox, oy, oz,
+      this._shotDir.x, this._shotDir.y, this._shotDir.z,
+      Math.min(worldT, RIFLE.range),
+    );
+
+    let endX;
+    let endY;
+    let endZ;
+    let hitDrone = false;
+    let destroyed = false;
+
+    if (droneHit && droneHit.t <= worldT) {
+      hitDrone = true;
+      endX = droneHit.x;
+      endY = droneHit.y;
+      endZ = droneHit.z;
+      const shotId = `shot-${this.shotSequence}`;
+      const result = this.drones.damageDrone(droneHit.drone, RIFLE.damage, shotId);
+      destroyed = result.destroyed;
+      this.effects.impactSparks(endX, endY, endZ, {
+        enemy: true,
+        count: destroyed ? 12 : 8,
+        dirX: this._shotDir.x,
+        dirY: this._shotDir.y,
+        dirZ: this._shotDir.z,
+      });
+      this._showHitMarker(destroyed);
+    } else if (worldHit) {
+      endX = ox + this._shotDir.x * worldT;
+      endY = oy + this._shotDir.y * worldT;
+      endZ = oz + this._shotDir.z * worldT;
+      this.effects.impactSparks(endX, endY, endZ, {
+        enemy: false,
+        count: 6,
+        dirX: this._shotDir.x,
+        dirY: this._shotDir.y,
+        dirZ: this._shotDir.z,
+      });
+      this._emitSound('playImpact');
+    } else {
+      endX = ox + this._shotDir.x * RIFLE.range;
+      endY = oy + this._shotDir.y * RIFLE.range;
+      endZ = oz + this._shotDir.z * RIFLE.range;
+    }
+
+    this.playerModel.root.updateMatrixWorld(true);
+    this.playerModel.getMuzzleWorldPosition(this._muzzlePos);
+    this.effects.muzzleFlash(this._muzzlePos.x, this._muzzlePos.y, this._muzzlePos.z, {
+      enemy: false,
+      scale: aimHeld ? 0.52 : 0.6,
+    });
+    this.effects.spawnTracer(
+      this._muzzlePos.x, this._muzzlePos.y, this._muzzlePos.z,
+      endX, endY, endZ,
+      { enemy: false },
+    );
+    this._emitSound('playRifle');
+    if (hitDrone) this._emitSound('playHitConfirm');
+    this._addShake(aimHeld ? 0.055 : 0.085);
+  }
+
+  _showHitMarker(kill) {
+    this.hitMarkerTimer = kill ? 0.26 : 0.17;
+    this.hitMarkerKill = Boolean(kill);
+  }
+
+  _setDamageIndicator(originX, originZ) {
+    const dx = originX - this.physics.x;
+    const dz = originZ - this.physics.z;
+    const fwdX = -Math.sin(this.camYaw);
+    const fwdZ = -Math.cos(this.camYaw);
+    const rightX = Math.cos(this.camYaw);
+    const rightZ = -Math.sin(this.camYaw);
+    const f = dx * fwdX + dz * fwdZ;
+    const r = dx * rightX + dz * rightZ;
+    let dir;
+    if (Math.abs(f) >= Math.abs(r)) dir = f >= 0 ? 'front' : 'back';
+    else dir = r >= 0 ? 'right' : 'left';
+    this.damageIndicators[dir] = 1;
+  }
+
+  // ---- Drone events ---------------------------------------------------------
+
+  _onDroneEvent(type, payload) {
+    switch (type) {
+      case 'playerHit':
+        this._handlePlayerHit(payload);
+        break;
+      case 'enemyFire':
+        this.effects.muzzleFlash(payload.x, payload.y, payload.z, { enemy: true, scale: 0.5 });
+        this._emitSound('playEnemyRifle');
+        break;
+      case 'projectileImpact':
+        this.effects.impactSparks(payload.x, payload.y, payload.z, { enemy: false, count: 4 });
+        break;
+      case 'enemyDestroyed':
+        this._handleDroneDestroyed(payload);
+        break;
+      default:
+        break;
+    }
+  }
+
+  _handlePlayerHit(payload) {
+    if (!this.player.isAlive || !this.mission.isActive || this.pendingOutcome !== null) return;
+    const wasShielded = this.player.shieldRaised;
+    const result = this.player.takeDamage(payload.amount);
+
+    if (wasShielded && result.absorbed > 0) {
+      this.shieldFlash = 1;
+      this.effects.spawnBurst(payload.x, payload.y, payload.z, {
+        count: 9,
+        colors: [EFFECT_PALETTE.cyan, EFFECT_PALETTE.cyanSoft, EFFECT_PALETTE.ivory],
+        speedMin: 2.6,
+        speedMax: 6.5,
+        size: 0.2,
+        life: 0.32,
+        gravity: 1.2,
+        drag: 2.8,
+      });
+      this.effects.spawnRing(this.physics.x, this.physics.y + 1.02, this.physics.z, {
+        startScale: 1.35,
+        endScale: 2.15,
+        duration: 0.26,
+        color: 0x9cefff,
+        opacity: 0.72,
+        horizontal: false,
+      });
+      if (result.shieldBroken) {
+        this._emitSound('playShieldBreak');
+        this._addShake(0.3);
+        this.effects.spawnRing(this.physics.x, 0.18, this.physics.z, {
+          startScale: 1.0,
+          endScale: 4.2,
+          duration: 0.42,
+          color: 0x39e6ff,
+          opacity: 0.6,
+          horizontal: true,
+        });
+      } else {
+        this._emitSound('playShieldHit');
+        this._addShake(0.16);
+      }
+    }
+
+    if (result.healthDamage > 0) {
+      this.damageFlash = 1;
+      this._addShake(0.52);
+      this._emitSound('playPlayerHit');
+      if (payload.originX !== undefined && payload.originZ !== undefined) {
+        this._setDamageIndicator(payload.originX, payload.originZ);
+      }
+      this.effects.spawnBurst(payload.x, payload.y, payload.z, {
+        count: 8,
+        colors: [EFFECT_PALETTE.orange, EFFECT_PALETTE.ivory, EFFECT_PALETTE.crimson],
+        speedMin: 2,
+        speedMax: 5.5,
+        size: 0.18,
+        life: 0.32,
+        gravity: 2.4,
+        drag: 2.8,
+      });
+    }
+
+    this.onPlayerDamaged(result, payload);
+
+    if (result.died) this._handlePlayerDeath();
+  }
+
+  _handlePlayerDeath() {
+    if (!this.player.isAlive) {
+      this.mission.fail();
+      this.pendingOutcome = 'defeat';
+      this.defeatTimer = DEFEAT_DELAY;
+      this.pending.jump = false;
+      this.pending.dodge = false;
+      this.pending.shockwave = false;
+      this._addShake(0.6);
+      this._emitSound('playShieldBreak');
+    }
+  }
+
+  _handleDroneDestroyed(payload) {
+    const reinforced = payload.type === 'reinforced';
+    this.effects.explosion(payload.x, payload.y, payload.z, { reinforced });
+    this._emitSound('playExplosion', reinforced);
+    const dist = Math.hypot(payload.x - this.physics.x, payload.z - this.physics.z);
+    this._addShake(reinforced ? 0.5 : 0.34);
+    void dist;
+    const score = this.mission.recordKill(payload.type);
+    this.onKill({ ...payload, score });
+  }
+
+  _finish(outcome) {
+    if (this.finished) return;
+    this.finished = true;
+    this.pendingOutcome = null;
+    const result = this.mission.buildResult({
+      healthRemaining: outcome === 'victory' ? this.player.health : 0,
+    });
+    this.result = result;
+    if (this.audio) this.audio.updateDroneHum(false, 0);
+    if (outcome === 'victory') this._emitSound('playVictory');
+    else this._emitSound('playDefeat');
+    this.onResult(result, {
+      outcome,
+      checkpoint: outcome === 'defeat' && this.waveCheckpoint ? { ...this.waveCheckpoint } : null,
+    });
+  }
+
+  // ---- Presentation ---------------------------------------------------------
+
+  _syncAvatar(dt) {
+    const p = this.physics;
+    const root = this.playerModel.root;
+    root.position.set(p.x, p.y, p.z);
+    root.rotation.y = this.modelYaw;
+
+    if (this._shadowMesh) {
+      this._shadowMesh.position.set(p.x, 0.076, p.z);
+      const air = clamp(1 - p.y * 0.35, 0.45, 1);
+      this._shadowMesh.scale.setScalar(air);
+    }
+
+    if (this.shieldGroup) {
+      const raised = this.player.shieldRaised;
+      this.shieldGroup.visible = raised;
+      if (raised) {
+        this.shieldGroup.position.set(p.x, p.y + 1.0, p.z);
+        const pulse = Math.sin(this.visualTime * 4.6) * 0.5 + 0.5;
+        this._shieldMaterial.opacity = 0.09 + pulse * 0.035 + this.shieldFlash * 0.2;
+        this._shieldWireMaterial.opacity = 0.12 + pulse * 0.035 + this.shieldFlash * 0.32;
+        const scale = 1 + this.shieldFlash * 0.05;
+        this.shieldGroup.scale.set(scale, scale * 1.12, scale);
+      }
+    }
+
+    if (this._jetFlames) {
+      const thrusting = !p.grounded || p.dodgeTimer > 0;
+      for (let i = 0; i < this._jetFlames.length; i += 1) {
+        const flame = this._jetFlames[i];
+        flame.visible = thrusting;
+        if (thrusting) {
+          const flicker = 0.82 + Math.sin(this.visualTime * 38 + i * 2.1) * 0.18;
+          flame.scale.set(1, flicker * (p.dodgeTimer > 0 ? 1.35 : 1.0), 1);
+        }
+      }
+    }
+    void dt;
+  }
+
+  _updateCamera(dt) {
+    const step = Math.max(0, Number(dt) || 0);
+    const p = this.physics;
+    const aim = Boolean(this.input && this.input.aimHeld && this.player.isAlive && this.pendingOutcome === null);
+    const targetFov = aim ? 46 : 64;
+    if (step > 0 || this.currentFov !== targetFov) {
+      const blend = step > 0 ? 1 - Math.exp(-step * 12) : 1;
+      this.currentFov += (targetFov - this.currentFov) * blend;
+      if (Math.abs(this.currentFov - this.camera.fov) > 0.01) {
+        this.camera.fov = this.currentFov;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+
+    const dist = (aim ? 3.85 : 5.9) + (this.input && this.input.touchMode ? 0.3 : 0);
+    const shift = aim ? 0.56 : 0.66;
+    const cosP = Math.cos(this.camPitch);
+    const sinP = Math.sin(this.camPitch);
+    const rightX = Math.cos(this.camYaw);
+    const rightZ = -Math.sin(this.camYaw);
+    this._pivot.set(p.x + rightX * shift, p.y + 1.58, p.z + rightZ * shift);
+    this._offset.set(
+      Math.sin(this.camYaw) * cosP * dist,
+      sinP * dist + 0.16,
+      Math.cos(this.camYaw) * cosP * dist,
+    );
+
+    // Camera collision: pull the boom in front of any building that would occlude it.
+    const hit = cameraBoomFraction(this._pivot, this._offset, this.colliders, 0.27);
+    const fraction = hit === null ? 1 : Math.max(0.14, hit - 0.04);
+    this._camPos.copy(this._pivot).addScaledVector(this._offset, fraction);
+    if (this._camPos.y < 0.3) this._camPos.y = 0.3;
+
+    // Optional camera shake (suppressed by the setting or reduced motion).
+    const settings = this._getSettings();
+    if (this._shake > 0.001) {
+      this._shakeTime += step;
+      const scale = settings.cameraShake && !this._isReducedMotion() ? 1 : 0;
+      if (scale > 0) {
+        const amp = this._shake * 0.085 * scale * fraction;
+        this._camPos.x += (Math.sin(this._shakeTime * 61.3) + Math.sin(this._shakeTime * 37.1) * 0.6) * amp;
+        this._camPos.y += (Math.sin(this._shakeTime * 53.7 + 1.3) + Math.sin(this._shakeTime * 29.9) * 0.5) * amp;
+        this._camPos.z += Math.sin(this._shakeTime * 47.9 + 0.4) * amp * 0.7;
+      }
+      if (step > 0) {
+        this._shake *= Math.exp(-step * 6.4);
+        if (this._shake < 0.001) this._shake = 0;
+      }
+    }
+
+    this.camera.position.copy(this._camPos);
+    this._lookTarget.copy(this._pivot);
+    this.camera.lookAt(this._lookTarget);
+    this.camera.updateMatrixWorld(true);
+    this.camera.getWorldDirection(this._camDir);
+  }
+
+  _updateAimIndicator() {
+    const settings = this._getSettings();
+    const origin = this.camera.position;
+    const dir = this._camDir;
+    const touchAssist = Boolean(this.input && this.input.touchMode && settings.touchAimAssist !== false);
+    if (touchAssist) {
+      const candidate = this.drones.findAimAssistTarget(
+        origin.x, origin.y, origin.z,
+        dir.x, dir.y, dir.z,
+        RIFLE.range,
+        0.15,
+      );
+      if (!candidate) {
+        this.crosshairTarget = false;
+        return;
+      }
+      const dx = candidate.drone.x - origin.x;
+      const dy = candidate.drone.y - origin.y;
+      const dz = candidate.drone.z - origin.z;
+      const distance = Math.hypot(dx, dy, dz) || 1;
+      const block = nearestColliderHit(origin.x, origin.y, origin.z, dx / distance, dy / distance, dz / distance, distance - 0.85, this.colliders);
+      this.crosshairTarget = !block;
+      return;
+    }
+    const worldHit = nearestColliderHit(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, RIFLE.range, this.colliders);
+    const worldT = worldHit ? worldHit.t : RIFLE.range;
+    const target = this.drones.findShotTarget(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, Math.min(worldT, RIFLE.range));
+    this.crosshairTarget = Boolean(target);
+  }
+
+  _updatePresentation(dt) {
+    this.visualTime += dt;
+    this.city.update(dt, this.visualTime);
+    this.effects.update(dt);
+
+    // Model + animation state.
+    this._syncAvatar(dt);
+    const p = this.physics;
+    const speed = playerSpeed(p);
+    const cosY = Math.cos(this.modelYaw);
+    const sinY = Math.sin(this.modelYaw);
+    const localX = p.vx * cosY - p.vz * sinY;
+    const localZ = p.vx * sinY + p.vz * cosY;
+    const aiming = Boolean(this.input && (this.input.aimHeld || this.fireFacingTimer > 0) && this.player.isAlive);
+    const landed = p.landedImpact > 2.5 || this._wasLanded;
+    this.animator.update(dt, {
+      speed,
+      sprinting: speed > PLAYER_STATS.walkSpeed * 1.08,
+      aiming,
+      shield: this.player.shieldRaised,
+      defeated: !this.player.isAlive,
+      grounded: p.grounded,
+      vy: p.vy,
+      localX,
+      localZ,
+      recoil: Math.min(1.2, this.recoil),
+      damage: clamp(this.player.lastDamageAmount / 26, 0, 1),
+      landed,
+    });
+    this._wasLanded = false;
+
+    this._updateCamera(dt);
+    this._updateAimIndicator();
+
+    // Continuous drone hum follows the nearest hostile.
+    if (this.audio) {
+      const nearest = this.drones.nearestDistanceTo(p.x, p.z);
+      const active = Number.isFinite(nearest) && this.drones.aliveCount > 0 && this.pendingOutcome === null;
+      const proximity = active ? clamp(1 - nearest / 28, 0, 1) : 0;
+      this.audio.updateDroneHum(active, proximity);
+    }
+  }
+
+  // ---- HUD snapshot ---------------------------------------------------------
+
+  getHudState() {
+    const mission = this.mission;
+    const wave = mission.wave;
+    const alive = this.waveActive ? this.drones.aliveCount : 0;
+    const intermission = !this.waveActive && this.nextWaveTimer > 0;
+    let objective;
+    let waveLabel;
+    if (this.pendingOutcome === 'victory') {
+      objective = 'All hostiles neutralised · Sector secure';
+      waveLabel = `${wave.label} / ${mission.waveCount} · COMPLETE`;
+    } else if (this.pendingOutcome === 'defeat') {
+      objective = 'AEGIS-7 signal lost';
+      waveLabel = `${wave.label} / ${mission.waveCount}`;
+    } else if (intermission) {
+      objective = 'Sector clear · Next wave inbound';
+      waveLabel = `${wave.label} / ${mission.waveCount} · STAND BY`;
+    } else {
+      objective = `Defend the research HQ · Clear ${wave.label.toLowerCase()}`;
+      waveLabel = `${wave.label} / ${mission.waveCount} · ${wave.title.toUpperCase()}`;
+    }
+    const cooldown = this.player.shockwaveCooldown;
+    return {
+      health: this.player.health,
+      maxHealth: PLAYER_STATS.maxHealth,
+      energy: this.player.energy,
+      maxEnergy: PLAYER_STATS.maxEnergy,
+      shield: this.player.shield,
+      maxShield: PLAYER_STATS.maxShield,
+      shieldActive: this.player.shieldRaised,
+      objective,
+      waveLabel,
+      waveNumber: mission.waveNumber,
+      waveCount: mission.waveCount,
+      enemiesRemaining: alive,
+      enemiesInWave: wave.enemies.length,
+      enemiesDefeated: mission.enemiesDefeated,
+      totalEnemies: mission.totalEnemies,
+      elapsed: mission.elapsed,
+      shockwaveCooldown: cooldown,
+      shockwaveCooldownMax: PLAYER_STATS.shockwaveCooldown,
+      shockwaveReady: cooldown <= 0 && this.player.energy >= PLAYER_STATS.shockwaveEnergyCost,
+      lowHealth: this.player.isAlive && this.player.health <= 28,
+      damageFlash: this.damageFlash,
+      shieldFlash: this.shieldFlash,
+      hitMarker: Math.min(1, this.hitMarkerTimer / 0.17),
+      hitMarkerKill: this.hitMarkerKill,
+      damageIndicators: { ...this.damageIndicators },
+      aiming: Boolean(this.input && this.input.aimHeld),
+      crosshairTarget: this.crosshairTarget,
+      alive: this.player.isAlive,
+      intermission,
+      pointerLocked: Boolean(this.input && this.input.pointerLocked),
+      touchMode: Boolean(this.input && this.input.touchMode),
+    };
+  }
+
+  getDebugInfo() {
+    return {
+      wave: `${this.mission.waveNumber}/${this.mission.waveCount}`,
+      sim: `${this.waveActive ? 'combat' : this.pendingOutcome || 'intermission'} · drones ${this.drones.aliveCount} · proj ${this.drones.projectiles.filter((p) => p.active).length}`,
+      player: `x ${this.physics.x.toFixed(1)} z ${this.physics.z.toFixed(1)} y ${this.physics.y.toFixed(2)} yaw ${this.camYaw.toFixed(2)}`,
+      hp: `${Math.round(this.player.health)} / en ${Math.round(this.player.energy)} / sh ${Math.round(this.player.shield)}`,
+    };
+  }
+
+  dispose() {
+    if (this.audio) this.audio.updateDroneHum(false, 0);
+    // Remove and dispose session-owned objects before the city tears down
+    // the rest of its scene (keeps shared city materials intact until then).
+    if (this._shieldGeometry) this._shieldGeometry.dispose();
+    if (this._shieldMaterial) this._shieldMaterial.dispose();
+    if (this._shieldWireMaterial) this._shieldWireMaterial.dispose();
+    this.shieldGroup?.removeFromParent();
+
+    if (this._jetGeometry) this._jetGeometry.dispose();
+    if (this._jetMaterial) this._jetMaterial.dispose();
+    for (const flame of this._jetFlames || []) flame.removeFromParent();
+
+    if (this._shadowMesh) {
+      this._shadowMesh.removeFromParent();
+      this._shadowMesh.geometry.dispose();
+    }
+
+    this.drones.dispose();
+    this.drones.group.removeFromParent();
+    this.effects.dispose();
+
+    this.playerModel.root.removeFromParent();
+    this.playerModel.dispose();
+
+    this.city.dispose();
+  }
+}

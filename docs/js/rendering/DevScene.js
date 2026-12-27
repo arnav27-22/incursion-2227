@@ -46,8 +46,9 @@ function createStarSprite() {
 export class DevScene {
   constructor(renderer, profile, { reducedMotion = false } = {}) {
     this.profile = profile;
+    this._reducedMotion = false;
+    this._motionScale = 1;
     this.reducedMotion = reducedMotion;
-    this._motionScale = reducedMotion ? 0.25 : 1;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(COLORS.navy);
@@ -66,6 +67,20 @@ export class DevScene {
     this._buildLights();
     this._buildStarfield();
     this._buildOrbitalSystem(renderer);
+  }
+
+  /** Toggling the setting at runtime also scales orbital motion, not only parallax. */
+  get reducedMotion() {
+    return this._reducedMotion;
+  }
+
+  set reducedMotion(value) {
+    this._reducedMotion = Boolean(value);
+    this._motionScale = this._reducedMotion ? 0.25 : 1;
+    if (this._reducedMotion) {
+      this._pointer?.set(0, 0);
+      this._pointerTarget?.set(0, 0);
+    }
   }
 
   _buildBackdrop() {

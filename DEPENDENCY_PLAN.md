@@ -13,6 +13,8 @@ All figures below come from GitHub REST metadata, release metadata, README inspe
 
 **Install footprint on 2026-12-27:** `npm install` installed 17 packages (43 lockfile entries including optional platform bindings); `node_modules/` measured 59.9 MB. `npm ls --depth=0` shows only `three@0.188.0` and `vite@8.4.6`.
 
+**Phase 1 outcome (2026-12-27):** **no dependency was added.** The playable mission was built entirely on the pinned stack plus original project code — custom kinematic movement/collision (`PlayerPhysics.js`, `Collision.js`), custom pooled effects (`Effects.js`), custom drone steering (`DroneBrain.js`, `DroneSystem.js`), procedural geometry (`AegisModel.js`, `DroneModel.js`, `City.js`) and runtime Web Audio synthesis (`AudioEngine.js`). No GLB loader addon, physics engine, VFX runtime, animation library or audio library is installed or vendored. Runtime dependency count remains two packages (`three`, `vite`); the package version is `0.2.0` for the milestone.
+
 Three.js repository facts: `mrdoob/three.js`, 122,924 stars, MIT, JavaScript, repo size 1,719,391 KB, latest release r188 (2026-12-21), default branch `dev`.
 
 Vite repository/licence: MIT, copyright 2019-present VoidZero Inc. and Vite contributors; `node_modules/vite/LICENSE.md` includes notices for bundled dependencies and is preserved in installed packages. Vite is not bundled into the published runtime.
@@ -77,13 +79,13 @@ Vite repository/licence: MIT, copyright 2019-present VoidZero Inc. and Vite cont
 - Rapier: Apache-2.0, Rust/WASM, 6,574 stars, no GitHub release tag at audit time; npm `@dimforge/rapier3d-compat@0.21.0` unpacked ~14.7 MB. Strong general-purpose choice if full rigid-body simulation is needed.
 - JoltPhysics.js: MIT, 1.1.2 (2026-11-21), npm `jolt-physics@1.1.2` unpacked ~45.7 MB — much heavier footprint.
 - Phase 1 ground combat needs only kinematic character movement, simple arena bounds, hit volumes and optionally capsule-vs-ESM raycasts. Three.js `Box3`/`Raycaster` or a small custom collider layer is sufficient and cheaper on low-end devices.
-- **Decision:** add neither in Phase 1. If Phase 2 orbital debris/rigid bodies require real physics, prototype Rapier compat and measure initial bundle/WASM cost before committing. Avoid swapping between physics engines.
+- **Decision:** added neither in Phase 1. Phase 1 uses the custom pure helpers in `docs/js/game/PlayerPhysics.js` and `docs/js/game/Collision.js` (circle-vs-AABB, ray/AABB, LOS, camera boom, sphere hits) covered by unit tests. If Phase 2 orbital debris/rigid bodies require real physics, prototype Rapier compat and measure initial bundle/WASM cost before committing. Avoid swapping between physics engines.
 
 ### 3.7 FastNoiseLite — deferred
 
 - MIT, 3,692 stars, multi-language; npm `fastnoise-lite@1.1.1` unpacked ~131 KB. Good option if richer noise (cellular, domain warp, ridged) is needed for terrain/textures.
-- Phase 0 uses original deterministic JS value noise/fBm (`docs/js/utilities/noise.js`, 13 unit tests cover quality/noise behavior), which is dependency-free and sufficient for the planet map and starfield.
-- **Decision:** keep original noise unless a concrete visual need justifies an extra module; update licence docs and version pin if adopted.
+- Phase 0 uses original deterministic JS value noise/fBm (`docs/js/utilities/noise.js`, 13 Phase 0 unit tests cover quality/noise behavior; Phase 1 adds 35 gameplay tests in `tests/gameplay.test.mjs`), which is dependency-free and sufficient for the planet map, starfield and city variety.
+- **Decision:** no noise dependency was added in Phase 1. Keep original noise unless a concrete visual need justifies an extra module; update licence docs and version pin if adopted.
 
 ### 3.8 Material Maker — offline tool, not adopted
 
@@ -101,7 +103,7 @@ Vite repository/licence: MIT, copyright 2019-present VoidZero Inc. and Vite cont
 
 - MIT, TypeScript particle/VFX system for Three.js with WebGL/WebGPU-TSL support; 1,583 stars, no GitHub release tag at audit, npm `three.quarks@0.18.0` unpacked ~1,297 KB.
 - Reasonable future candidate for combat VFX if authoring complexity grows beyond custom pooled particles. Needs compatibility verification with Three r188 and bundle size measurement.
-- **Decision:** defer until Phase 1/2 VFX requirements exist; not installed now.
+- **Decision:** not installed in Phase 1. Pooled custom effects in `Effects.js` (tracers, muzzle flashes, impacts, explosions, shockwave ring, shield bubble) covered the mission. Re-evaluate only if Phase 2 VFX authoring clearly exceeds the custom pools and the cost is justified.
 
 ### 3.11 ez-tree and WeedsJS — rejected
 
@@ -137,10 +139,10 @@ Useful rules:
 
 | Future trigger | Candidate to prototype | Budget gate before adoption |
 | --- | --- | --- |
-| Phase 1 VFX needs exceed ~200 lines of custom particles or need editor tooling | `three.quarks@0.18.0` | Added gzip cost ≤ ~40 KB and verified r188 compatibility; otherwise custom VFX. |
+| Phase 2 VFX needs exceed the custom pooled `Effects.js` system or need editor tooling | `three.quarks@0.18.0` | Added gzip cost ≤ ~40 KB and verified r188 compatibility; otherwise extend custom VFX. |
 | Rigid-body orbital debris or physical puzzles become a core mechanic | `@dimforge/rapier3d-compat` | Measure WASM + JS transfer; must fit Low-tier download/memory budget and improve gameplay measurably. |
 | Planet/terrain generation needs more than value fBm | `fastnoise-lite@1.1.1` | ≤ ~15 KB gzip behavior; tree-shake or port only required functions if large. |
-| GLB assets exceed transfer budget | `meshoptimizer` (offline) + optional decoder | Measure real byte savings and decode cost; keep one compression path across all assets. |
+| GLB assets are introduced and exceed transfer budget | `meshoptimizer` (offline) + optional decoder | Measure real byte savings and decode cost; keep one compression path across all assets. Vendor the Three.js `GLTFLoader` addon (MIT) with licence notice and validator entries before wiring any GLB. |
 | Animation CPU or clip memory becomes bottleneck | Standard glTF optimizations first; `ozz-animation` only as last resort | Requires proven bottleneck; C++/WASM toolchain plan and licence notice review. |
 | Need authored material textures offline | Material Maker or DCC tools | Not a runtime dependency; licence/provenance recorded for outputs. |
 

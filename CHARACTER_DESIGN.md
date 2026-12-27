@@ -1,6 +1,6 @@
 # Character Design — AEGIS-7 and Lieutenant Arin Vale
 
-> **Status: design specification — no character model, rig, texture or animation exists yet.** Phase 0 renders only a procedural planet scene. This document defines the intended direction so the first GLB asset can be built cleanly and reused across every mission.
+> **Status: design specification + Phase 1 procedural runtime model.** Phase 1 ships an original procedural AEGIS-7 built in Three.js code (`docs/js/game/AegisModel.js`, `AegisAnimator.js`) following the creator-supplied `references/Incursion-Suit.png`: 22 named groups, 138 meshes, 3,860 triangles measured in the dev viewer, with procedural poses (idle, walk, run, sprint, strafe, jump, land, dodge, aim, recoil, damage, shield, defeat). There is **no rigged/skinned GLB, texture atlas or final production model yet**; the runtime model is prototype art, and this document remains the target specification for the future GLB. The only playable level is *FIRST CONTACT*; orbital mode is not implemented.
 
 ## 1. Identity
 
@@ -55,8 +55,8 @@ Constraints:
 
 - Heavy ivory forearm guards with dark mechanical hands and knuckle plates.
 - Right forearm can mount or project a compact pulse emitter; left forearm carries a short **Vanguard blade** housing that extends for melee.
-- In Phase 1 blockout, separate simple meshes for blade and emitter are acceptable; they must be parented to the rig and use the same materials.
-- Do not model a permanent gun in the hands when idle; hands stay free for traversal, and the pulse emitter deploys or glows when aiming.
+- **Phase 1 implementation:** the procedural runtime model carries the VK-7 pulse rifle as a `Weapon` group attached to the right arm; it does not model the Vanguard blade (melee is not implemented). Hands and weapon follow the procedural pose set.
+- For the future GLB, separate meshes for blade and emitter should be parented to the rig and use the same materials; keep hands free when idle and let the emitter deploy or glow when aiming if the animation set supports it.
 
 ### Legs and locomotion
 
@@ -108,6 +108,8 @@ Rules:
 | LOD2 | 6k–9k tris | 1–2 | 512×512 atlas or shared | Low tier / distant / orbital background |
 | Blockout | ≤3k tris | 3 flat materials | None | Phase 1 prototype only |
 
+**Phase 1 measured runtime model (not a GLB, for comparison):** 138 meshes and 3,860 triangles reported by the character viewer at `?debug=character` (slightly above the provisional ≤3k blockout target), built from original chamfered/tapered `BufferGeometry` shells with a small shared material palette and no texture files. The 22 named groups are `Root`, `Pelvis`, `Spine`, `Chest`, `Neck`, `Helmet`, `LeftShoulder`, `RightShoulder`, `LeftUpperArm`, `RightUpperArm`, `LeftForearm`, `RightForearm`, `LeftHand`, `RightHand`, `LeftThigh`, `RightThigh`, `LeftShin`, `RightShin`, `LeftFoot`, `RightFoot`, `Jetpack`, `Weapon`.
+
 - Target one GLB file under 3 MB gzipped with geometry, rig and Phase 1–2 clips; split animation only if measurements justify it.
 - Use Draco or meshopt only if it measurably helps and the decoder cost is acceptable; see `ASSET_PIPELINE.md`.
 - Prefer a single shared 1024px atlas over many small textures to limit draw calls and texture switches.
@@ -123,8 +125,8 @@ Rules:
 
 ## 8. Production path
 
-1. **Phase 1:** original blockout built from primitives or a small GLB. Proves scale, camera framing, rig slots, animation naming and GLB loading. Clearly presented as prototype art.
-2. **Phase 2:** mid-detail AEGIS-7 GLB with LOD1/LOD2, first full animation set and cyan/orange energy accents; replace blockout in gameplay first.
+1. **Phase 1 (delivered as procedural code, no GLB):** original runtime model built from procedural Three.js geometry with the 22 named groups and a procedural pose set, shown in the dev viewer. It proves scale, third-person framing, group naming and gameplay animation states, but **not GLB loading**; it is labelled prototype art.
+2. **Phase 2 (planned):** mid-detail AEGIS-7 GLB with LOD1/LOD2, first full animation set and cyan/orange energy accents; prove the GLB pipeline and replace the procedural model in gameplay first, or keep the procedural model and label it clearly as prototype.
 3. **Phase 3:** final LOD0 sculpt/detail pass, UV atlas, texture bake, LOD chain, final clips, cinematic use. Remove blockout assets from `docs/assets/characters/` once unused.
 4. **Approval:** creator reviews silhouette, palette and readability in actual gameplay lighting before final export.
 
@@ -143,4 +145,4 @@ Rules:
 - Do not give AEGIS-7 a red "villain" visor or oversized weapon silhouettes.
 - Do not create a second high-detail character model for orbital scenes; reuse the same rig and materials.
 - Do not rely on face animation, cloth or hair physics.
-- Do not promise a reference-accurate likeness: no reference sheets were provided for Phase 0.
+- Do not claim the procedural Phase 1 model is reference-accurate or final art. `references/Incursion-Suit.png` was supplied by the creator during Phase 1 and guided the palette and silhouette (ivory ceramic plates, carbon undersuit, copper visor, orange diagonal markings, cyan strips, utility belt, twin rear thrusters); the model is an original interpretation in code, and any final GLB requires creator approval.

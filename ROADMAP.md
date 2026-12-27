@@ -1,14 +1,14 @@
 # Roadmap
 
-This roadmap is a **plan**, not a record of completed work. Only Phase 0 is implemented. Dates are intentionally omitted; phases advance when their exit criteria are met and the creator approves the next scope.
+This roadmap is a **plan**, not a record of completed work. Phases 0 and 1 are implemented. Dates are intentionally omitted; phases advance when their exit criteria are met and the creator approves the next scope.
 
 ## Phase summary
 
 | Phase | Name | Status | Headline outcome |
 | --- | --- | --- | --- |
 | 0 | Foundation preview | **Complete** (2026-12-27) | Reliable browser/WebGL2 foundation, fallback, tooling, documentation and Pages delivery. |
-| 1 | Playable combat vertical slice | **Next — not started** | One playable AEGIS-7 ground encounter with real input, third-person camera, basic combat, one enemy, HUD and retry loop. |
-| 2 | Two-domain vertical slice | Planned | A short ground mission that transitions into a bounded orbital combat segment with the same character and save/settings. |
+| 1 | First playable 3D combat mission | **Complete** (2026-12-27) | Main menu, *FIRST CONTACT* mission (3 waves, 8 drones), third-person AEGIS-7 combat, HUD, pause/victory/defeat/retry, settings and save, touch controls, synthesized audio and honest Canvas 2D gate. |
+| 2 | Two-domain vertical slice | **Next — not started** | A short ground mission that transitions into a bounded orbital combat segment with the same character and save/settings. |
 | 3 | Campaign content | Planned | Story missions, enemy variety, progression, final original AEGIS-7 GLB, audio identity and narrative presentation. |
 | 4 | Polish and accessibility | Planned | Performance validation on real low-end hardware, accessibility, game feel, balance, bug fixing and content freeze. |
 | 5 | Competition release | Planned | Rules compliance, submission package, final QA, submission performed by the creator. |
@@ -35,45 +35,53 @@ This roadmap is a **plan**, not a record of completed work. Only Phase 0 is impl
 - [x] Repository is public, `main` is pushed, and Pages serves the preview.
 - [x] Documentation distinguishes implemented features from plans and targets.
 
-## Phase 1 — Playable combat vertical slice (next)
+## Phase 1 — First playable 3D combat mission (complete, 2026-12-27)
 
-**Goal:** turn the rendering foundation into a small, genuinely playable third-person ground encounter using temporary original placeholder geometry until the AEGIS-7 model exists.
+**Goal:** turn the rendering foundation into a small, genuinely playable third-person ground encounter using original procedural Phase 1 content until final AEGIS-7 art exists.
 
-**Proposed scope**
+**Delivered (see `STATUS.md`, `CHANGELOG.md` and `TESTING.md` for verified detail)**
 
-1. **Application shell and state machine:** boot → title → play → pause → result, with only functional buttons (no fake menu items). A versioned save/settings module using `localStorage` (settings only at first).
-2. **Input layer:** keyboard + mouse and touch controls, remappable sensitivity/bindings if lightweight, pointer-lock or well-behaved drag camera on desktop, gamepad optional later. Suspend input cleanly on blur/pause.
-3. **Third-person controller:** AEGIS-7 blockout moves, turns, sprints/boosts, dodges and jumps in a bounded test arena; camera follows with collision-aware boom and recenter.
-4. **Combat core:** light melee and ranged pulse attack, target lock/aim assist, hit detection, health/energy/cooldown rules, hit feedback, death and fast retry.
-5. **One enemy archetype:** a readable "Incursion drone" with approach, telegraph, attack and death states. One enemy done well is better than several unfinished ones.
-6. **Minimal HUD:** health, energy/heat, target indicator and objective text, all bound to real state. No placeholder abilities.
-7. **Audio foundation:** Web Audio unlock on first user gesture, a small set of synthesized/placeholder combat and UI sounds with master/music/SFX volume controls. No unlicensed samples.
-8. **Asset path proof:** load one original GLB test model (even a simple blockout) through the documented GLB pipeline with relative paths, disposing resources on teardown.
-9. **Verification:** tests for controller/combat/save logic, browser smoke checks for the play loop, and updated performance measurements on the baseline machine.
+1. **Application shell and state machine:** `boot → menu → playing ↔ paused → result` (plus dev-only `character` viewer and `error`), one renderer, functional menu items only. Versioned settings and save via `localStorage`.
+2. **Input layer:** keyboard + mouse (pointer lock when available, drag-look fallback, right-mouse aim, sensitivity, recenter) and touch controls (joystick with edge sprint, look drag, Fire/Jump/Shield/Shockwave/Pause, multi-touch, safe areas); input suspended on blur/pause.
+3. **Third-person controller:** AEGIS-7 moves, sprints, jumps and dodges inside a bounded 120 m × 120 m district with collision-aware camera boom and recenter.
+4. **Combat core:** VK-7 hitscan pulse rifle, energy shield (damage absorption + energy drain), radial shockwave, touch/soft aim assist, health/energy/shield/cooldown rules, pooled effects, death and checkpoint retry.
+5. **One enemy archetype:** Incursion Drone with `Patrol`, `Detect`, `Approach`, `Aim`, `Telegraph`, `Attack`, `Reposition`, `Damaged`, `Destroyed`; basic and reinforced specs; LOS and telegraphed projectiles. No navigation library.
+6. **HUD:** health, shield, energy, objective, wave, hostiles remaining, mission clock, crosshair with hit feedback, cooldown chip, directional damage indicators, Pause — all bound to real state.
+7. **Audio foundation:** original runtime Web Audio synthesis unlocked on first real gesture, master/SFX volume controls, paused mute. No sampled assets.
+8. **Mission `FIRST CONTACT`:** 3 waves / 8 drones, checkpoints at each wave start, calculated score with breakdown, victory and defeat results, Retry Checkpoint, Replay Mission and Return to Menu.
+9. **Verification:** 35 gameplay unit tests (48 total), 342 validator checks, Vite build, headless-Chrome smoke passes for desktop, touch, character viewer, settings/persistence, fallback, natural combat, shield absorption and context loss/restore; performance smoke numbers recorded with caveats; 32 evidence screenshots.
+
+**Scope deviations and carry-over items (truthful record)**
+
+- **Melee/blade combat was not implemented.** Phase 1 ships the energy rifle, shield and shockwave only; melee is deferred.
+- **No GLB asset path proof was added.** AEGIS-7 and the drones are procedural Three.js models built in code. GLB loading stays a Phase 2/3 task when a real asset exists.
+- **Bindings are fixed** (no remapping, no gamepad). Controls are documented in the in-game Controls panel.
+- **The real visible-window Low-tier performance check was not completed.** Only headless-Chrome measurements exist (Low gameplay average 47.6 fps in a moving/firing soak). A visible-browser benchmark on the baseline laptop is a Phase 2 prerequisite.
+- **Pointer lock and fullscreen enter/exit are wired but unverified in a real visible window**; headless Chrome declined both. Drag-look, click-to-fire and the fullscreen button's feature detection were verified.
 
 **Exit criteria**
 
-- A player can start a session, move, attack, defeat an enemy, take damage, fail and retry without reloading the page.
-- No fake controls, placeholder copy or unimplemented menu actions remain in the playable path.
-- WebGL2 preview runs at or above the Low tier target on the baseline machine in a real (non-headless) browser test, or the gap is documented with measurements and mitigations.
-- Canvas fallback remains truthful: it can show a clear "3D gameplay requires WebGL2" state rather than pretending to be playable.
-- Settings persist across reloads under a versioned schema with migration/fallback.
-- `npm run check`, `npm run build` and browser smoke checks pass; `STATUS.md` and `TESTING.md` reflect measured results.
+- [x] A player can start a session, move, attack, defeat enemies, take damage, fail and retry without reloading the page (verified in browser smoke, including a full natural defeat and checkpoint retry).
+- [x] No fake controls, placeholder copy or unimplemented menu actions remain in the playable path.
+- [ ] WebGL2 gameplay runs at or above the Low tier target on the baseline machine in a real (non-headless) browser test — **not yet verified**; headless smoke only (documented with measurements and caveats).
+- [x] Canvas fallback remains truthful: `PLAY GAME` is unavailable and explains that 3D gameplay requires WebGL2.
+- [x] Settings and mission saves persist across reloads under a versioned schema with corruption/unavailable handling.
+- [x] `npm run check`, `npm run build` and browser smoke checks pass; `STATUS.md` and `TESTING.md` reflect measured results.
 
-**Explicit non-goals for Phase 1:** final character art, full campaign, orbital combat, cinematics, voice acting, large open environments, multiplayer, backend services, progression economy, competition submission.
+**Explicit non-goals for Phase 1 (unchanged):** final character art, full campaign, orbital combat, cinematics, voice acting, large open environments, multiplayer, backend services, progression economy, competition submission.
 
 ## Phase 2 — Two-domain vertical slice
 
 **Goal:** prove the "ground to orbit" promise in one short, polished sequence.
 
-- Expand the test arena into a small besieged-metropolis slice with one clear objective and a playable ending.
+- Extend the Phase 1 district and *FIRST CONTACT* loop into a small besieged-metropolis sequence with one clear objective and a playable ending; add melee combat if playtests justify it.
 - Add a scripted ascent/launch transition into a bounded orbital encounter with simplified six-degree-of-freedom boost/strafe/lock-on combat using the same AEGIS-7 model and animation set.
-- Add two or three enemy roles and one light boss or objective structure; introduce mission checkpoints and retry from checkpoint.
-- Integrate the final original AEGIS-7 GLB with LODs, animation clips and improved materials, if the asset is ready; otherwise keep truthful blockout visuals.
-- Add a functional title/pause/settings flow, versioned save data and the first complete audio pass.
-- Establish automated browser smoke checks in CI only if they remain lightweight and deterministic.
+- Add two or three enemy roles and one light boss or objective structure; reuse the Phase 1 wave checkpoints and retry flow.
+- Integrate the final original AEGIS-7 GLB with LODs, animation clips and improved materials and prove the GLB loading path if the asset is ready; otherwise keep the truthful procedural model and label it as prototype art.
+- Run the first visible-window performance pass on the baseline laptop (Low/Medium/High), resolve pointer-lock/fullscreen verification, and expand the synthesized audio pass (music layers, radio cues) without introducing heavy downloads.
+- Consider automated browser smoke checks in CI only if they remain lightweight and deterministic.
 
-**Exit criteria:** a new player can complete the short two-domain slice in roughly 8–12 minutes, understand every core verb, and see consistent art direction and audio feedback across ground and orbital segments. Low-tier performance is measured on real hardware, not only headless Chromium.
+**Exit criteria:** a new player can complete the short two-domain slice in roughly 8–12 minutes, understand every core verb, and see consistent art direction and audio feedback across ground and orbital segments. Low-tier performance is measured on real hardware in a visible browser, not only headless Chromium.
 
 ## Phase 3 — Campaign content
 

@@ -1,6 +1,6 @@
 # Story
 
-> **Status: fiction draft — not implemented.** No narrative scene, dialogue, cinematic or character appears in the Phase 0 preview. Details here are a working narrative proposal and may change during Phase 1–3.
+> **Status: fiction framework with one implemented mission.** Phase 1 implements the playable *FIRST CONTACT* skirmish in the fictional research district, with brief objective/HUD text and a Mission Intel panel. There are still **no story cinematics, radio dialogue, voice-over or cutscenes**. Everything else here is a working narrative proposal for Phases 2–3.
 
 ## Fictional-content notice
 
@@ -88,6 +88,7 @@ Arin enters the Quiet Core. Instead of destroying the core outright, Arin severs
 
 | # | Mission | Mode | Core objective | Status |
 | --- | --- | --- | --- | --- |
+| — | FIRST CONTACT | Ground skirmish (Phase 1 slice) | Hold the research plaza against three drone waves (2 → 3 → 1 reinforced + 2 basic; 8 total) | **Implemented (playable)** |
 | 0 | Signal in the Debris | Cinematic | Establish probe and threat | Not implemented |
 | 1 | Last Light over Meridian-9 | Ground | Evacuate district, defend research campus, redirect swarm | Not implemented |
 | 2 | The Long Ascent | Ground → orbital transition | Reach Tether Terminal, survive ascent | Not implemented |
@@ -103,8 +104,8 @@ Arin enters the Quiet Core. Instead of destroying the core outright, Arin severs
 
 ## Narrative delivery plan
 
-- **Phase 1:** objective text, radio-style placeholder lines only if implemented; no story cutscenes.
-- **Phase 2:** opening radio exchange, one mid-mission beat and mission-end summary across the two-domain slice.
+- **Phase 1 (delivered):** *FIRST CONTACT* wave/objective text in the HUD, mission briefing copy in the Mission Intel panel and a fictional non-affiliation notice on the research HQ building; no radio dialogue, voice-over or cutscenes.
+- **Phase 2 (planned):** opening radio exchange, one mid-mission beat and mission-end summary across the two-domain slice.
 - **Phase 3:** full campaign radio lines, brief in-engine set pieces, subtitle/caption support and credits.
 - **Cutscene rule:** use the same AEGIS-7 model and in-engine assets; no pre-rendered film that misrepresents playable visuals.
 

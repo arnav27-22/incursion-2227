@@ -87,7 +87,7 @@ SOFTWARE.
 - **npm** (11.17.0) — package installation; Artistic License 2.0.
 - **Git** (2.56.0.windows.4) — version control; GPL-2.0.
 - **GitHub / GitHub Pages / GitHub Actions** — hosting and CI service under GitHub's terms; no third-party code is bundled from them.
-- **OpenCode** — AI coding-agent harness used to prepare Phase 0; not a dependency of the game.
+- **OpenCode** — AI coding-agent harness used to prepare Phase 0 and Phase 1 (session model: DeepSeek V4.1 Flash); not a dependency of the game and not distributed with it. No code from OpenCode, DeepSeek or any other model vendor is included beyond original project source prepared with that assistance.
 
 ## Research-only projects (not dependencies, not bundled)
 
@@ -116,12 +116,15 @@ If any research-only project is adopted in a future phase, its full licence text
 
 The following are original works created for INCURSION 2227 and are not covered by any third-party licence:
 
-- HTML/CSS/UI design, brand mark, favicon, preview copy and original JavaScript modules under `docs/` (excluding `docs/vendor/`).
+- HTML/CSS/UI design, brand mark, favicon, menu/HUD copy and original JavaScript modules under `docs/` (excluding `docs/vendor/`), including the Phase 1 gameplay modules in `docs/js/game/`.
 - Backdrop and atmosphere shaders in `docs/shaders/`.
 - Procedural planet maps and Canvas 2D fallback art.
+- Phase 1 procedural runtime content built in code: the AEGIS-7 exo-frame and poses, the Incursion Drone, the 120 m research district, canvas facade/ground/sign textures, pooled combat effects, and all game text.
+- Phase 1 runtime-synthesized Web Audio sound effects (`docs/js/game/AudioEngine.js`). No audio samples, recordings, music tracks or voice files are included.
 - Game design, story, characters (including AEGIS-7 and Arin Vale) and documentation.
-- Screenshots in `reports/phase-0/` captured from this project's preview.
+- Screenshots in `reports/phase-0/` and `reports/phase-1/` captured from this project's preview and playable build.
+- `references/Incursion-Suit.png` is a creator-supplied AEGIS-7 visual reference (not third-party code or a runtime asset); it is kept untracked and is not deployed. No production art from it was copied into the repository.
 
 ## Fictional reference notice
 
-`STORY.md` and related documents mention a fictional OpenAI research headquarters as a narrative location. This is fiction only and implies no affiliation, sponsorship, endorsement or partnership with OpenAI or any other organisation. No OpenAI code, logos, assets or trademarks are included in this project.
+`STORY.md`, the playable *FIRST CONTACT* mission and related documents mention a fictional OpenAI research headquarters as a narrative location and in-game landmark. This is fiction only and implies no affiliation, sponsorship, endorsement or partnership with OpenAI or any other organisation. No OpenAI code, logos, assets or trademarks are included in this project. The in-world building sign and the Mission Intel panel display the notice "FICTIONAL DEPICTION — NOT AFFILIATED WITH OPENAI".

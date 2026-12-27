@@ -1,6 +1,7 @@
 /* ==========================================================================
    INCURSION 2227 — responsive.css
-   Adaptive typography, compact landscape rules and reduced-motion support.
+   Adaptive typography, compact panels, HUD scaling, touch layout, landscape
+   phones and reduced-motion support.
    ========================================================================== */
 
 @media (max-width: 1120px) {
@@ -8,6 +9,19 @@
     width: min(100%, 34rem);
   }
 
+  .menu-nav {
+    width: min(100%, 25rem);
+  }
+
+  .menu-item-note {
+    display: none;
+  }
+
+  .menu-item {
+    grid-template-columns: 2.2rem minmax(0, 1fr);
+  }
+
+  .topic-grid,
   .telemetry-grid {
     gap: 0.52rem 1.15rem;
   }
@@ -16,16 +30,16 @@
 @media (max-width: 860px) {
   .stage {
     align-items: flex-start;
-    padding-top: clamp(5.5rem, 13vh, 8rem);
-    padding-bottom: 8rem;
+    padding-top: clamp(1.1rem, 3vh, 2rem);
+    padding-bottom: 1.4rem;
   }
 
   .hero {
-    width: min(100%, 32rem);
+    width: min(100%, 33rem);
   }
 
   .hero-copy {
-    max-width: 40ch;
+    max-width: 42ch;
   }
 
   .screen-shade,
@@ -34,15 +48,37 @@
       linear-gradient(
         180deg,
         rgba(2, 6, 15, 0.93) 0%,
-        rgba(2, 6, 15, 0.75) 31%,
-        rgba(2, 6, 15, 0.1) 58%,
-        rgba(2, 6, 15, 0) 72%,
-        rgba(2, 6, 15, 0.84) 100%
+        rgba(2, 6, 15, 0.8) 36%,
+        rgba(2, 6, 15, 0.42) 66%,
+        rgba(2, 6, 15, 0.86) 100%
       );
   }
 
-  .hero-copy {
-    font-size: 0.92rem;
+  .control-columns,
+  .intel-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .credits-list div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+
+  .character-panel {
+    top: auto;
+    right: max(0.65rem, var(--safe-right));
+    bottom: calc(0.65rem + var(--safe-bottom));
+    left: max(0.65rem, var(--safe-left));
+    width: auto;
+    max-height: min(52vh, 26rem);
+  }
+
+  .character-panel .chip-row {
+    gap: 0.3rem;
+  }
+
+  .character-panel .chip-btn {
+    flex: 1 1 auto;
   }
 }
 
@@ -53,7 +89,7 @@
 
   .masthead {
     gap: 0.65rem;
-    padding-top: max(0.95rem, env(safe-area-inset-top));
+    padding-top: max(0.9rem, var(--safe-top));
   }
 
   .brand {
@@ -79,8 +115,7 @@
 
   .stage {
     align-items: flex-start;
-    padding-top: clamp(5.3rem, 13vh, 7.2rem);
-    padding-bottom: 8.8rem;
+    padding-top: clamp(1rem, 2.6vh, 1.6rem);
   }
 
   .hero {
@@ -89,51 +124,206 @@
 
   .eyebrow {
     gap: 0.55rem;
-    font-size: 0.58rem;
-    letter-spacing: 0.14em;
+    font-size: 0.57rem;
+    letter-spacing: 0.13em;
   }
 
   .eyebrow::before {
     width: 1.25rem;
   }
 
-  .hero h1 {
-    margin-top: 0.62rem;
-  }
-
   .title-word {
-    font-size: clamp(2.85rem, 15.5vw, 4.3rem);
+    font-size: clamp(2.8rem, 15vw, 4.2rem);
   }
 
   .title-year {
-    font-size: clamp(3.75rem, 20vw, 5.8rem);
+    font-size: clamp(3.6rem, 19.5vw, 5.6rem);
   }
 
   .hero-copy {
-    max-width: 35ch;
-    margin-top: 0.95rem;
+    max-width: 38ch;
+    margin-top: 0.8rem;
     font-size: 0.84rem;
-    line-height: 1.56;
+    line-height: 1.55;
+  }
+
+  .menu-nav {
+    width: 100%;
+    margin-top: 0.95rem;
+    gap: 0.18rem;
+  }
+
+  .menu-item {
+    min-height: 2.9rem;
+    padding: 0.5rem 0.6rem 0.5rem 0.1rem;
+    grid-template-columns: 1.9rem minmax(0, 1fr);
+  }
+
+  .menu-item-label {
+    font-size: 1.08rem;
   }
 
   .preview-note {
-    max-width: 37ch;
-    margin-top: 0.8rem;
+    max-width: 42ch;
+    margin-top: 0.85rem;
     padding-left: 0.72rem;
     font-size: 0.69rem;
     line-height: 1.55;
   }
 
-  .hero-facts {
+  .site-footer {
+    padding-top: 0.6rem;
+    padding-bottom: max(0.65rem, var(--safe-bottom));
+    font-size: 0.5rem;
+    letter-spacing: 0.07em;
+  }
+
+  .footer-note {
+    flex: 1 1 100%;
+  }
+
+  .footer-credit {
     display: none;
+  }
+
+  .footer-links span[aria-hidden="true"] {
+    display: none;
+  }
+
+  /* Panels */
+  .modal-head {
+    padding: 0.9rem 1rem 0.8rem;
+  }
+
+  .modal-body {
+    padding: 0.3rem 1rem 1.1rem;
+  }
+
+  .setting-row {
+    padding: 0.72rem 0;
+  }
+
+  .control-list div {
+    grid-template-columns: minmax(5.4rem, auto) minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+
+  .credits-list div {
+    padding: 0.56rem 0;
+  }
+
+  .overlay-card {
+    padding: 1.25rem 1.05rem 1.2rem;
+  }
+
+  .overlay-actions {
+    gap: 0.5rem;
+  }
+
+  .overlay-actions .action-btn {
+    flex: 1 1 100%;
+  }
+
+  .result-stats dd {
+    font-size: 1.3rem;
+  }
+
+  /* HUD */
+  .hud-top {
+    gap: 0.5rem;
+  }
+
+  .hud-objective {
+    max-width: 54vw;
+  }
+
+  .hud-objective-text {
+    font-size: 0.82rem;
+  }
+
+  .hud-kicker {
+    font-size: 0.52rem;
+  }
+
+  .hud-chip:not(.hud-chip--enemies) {
+    display: none;
+  }
+
+  .hud-pause-key {
+    display: none;
+  }
+
+  .hud-vitals {
+    width: min(11.5rem, 46vw);
+    gap: 0.4rem;
+  }
+
+  .app.is-touch .hud-vitals {
+    bottom: calc(clamp(9.3rem, 38vw, 11rem) + var(--safe-bottom));
+    width: min(12rem, 54vw);
+  }
+
+  .hud-weapon {
+    width: min(11.5rem, 44vw);
+  }
+
+  .weapon-name {
+    font-size: 0.82rem;
+  }
+
+  .hud-tip {
+    display: none;
+  }
+
+  .pointer-hint {
+    bottom: auto;
+    top: clamp(7.6rem, 19vh, 10rem);
+    width: max-content;
+    font-size: 0.56rem;
+  }
+
+  .wave-banner {
+    top: clamp(6.6rem, 17vh, 9rem);
+    padding: 0.6rem 0.9rem 0.65rem;
+  }
+
+  .damage-arrow--front {
+    top: calc(50% - 7.2rem);
+  }
+
+  .damage-arrow--back {
+    top: calc(50% + 7.2rem);
+  }
+
+  .damage-arrow--left {
+    left: calc(50% - 7.8rem);
+  }
+
+  .damage-arrow--right {
+    left: calc(50% + 7.8rem);
+  }
+
+  .app.is-touch .damage-arrow--left {
+    left: calc(50% - 7.8rem);
+  }
+
+  .app.is-touch .damage-arrow--right {
+    left: calc(50% + 7.8rem);
   }
 
   .telemetry {
     right: var(--page-pad);
-    bottom: calc(2.75rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(2.75rem + var(--safe-bottom));
     left: var(--page-pad);
     max-width: none;
     padding: 0.58rem 0.72rem;
+  }
+
+  .app.is-debug .telemetry {
+    top: calc(5.2rem + var(--safe-top));
+    right: var(--page-pad);
+    bottom: auto;
+    left: var(--page-pad);
   }
 
   .telemetry-grid {
@@ -160,28 +350,13 @@
     text-overflow: ellipsis;
   }
 
-  .site-footer {
-    padding: 0.62rem var(--page-pad) max(0.68rem, env(safe-area-inset-bottom));
-    font-size: 0.5rem;
-    letter-spacing: 0.08em;
-  }
-
-  .footer-note {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .footer-credit {
-    display: none;
-  }
-
-  .footer-links span[aria-hidden="true"] {
-    display: none;
+  .debug-readout {
+    bottom: calc(5.6rem + var(--safe-bottom));
+    font-size: 0.54rem;
   }
 
   .toast {
-    top: 4rem;
+    top: calc(3.8rem + var(--safe-top));
     right: var(--page-pad);
     left: var(--page-pad);
     max-width: none;
@@ -203,11 +378,11 @@
   }
 
   .title-word {
-    font-size: 2.65rem;
+    font-size: 2.6rem;
   }
 
   .title-year {
-    font-size: 3.55rem;
+    font-size: 3.45rem;
   }
 
   .hero-copy {
@@ -217,36 +392,61 @@
   .preview-note {
     font-size: 0.65rem;
   }
+
+  .menu-item-label {
+    font-size: 1rem;
+  }
+
+  .setting-row--toggle {
+    gap: 0.4rem 0.6rem;
+  }
 }
 
-/* Short landscape phones and compact laptop viewports. */
+/* Short landscape phones and compact laptop viewports (mouse/keyboard). */
 @media (max-height: 700px) and (min-width: 641px) {
   .stage {
-    padding-top: 4.4rem;
-    padding-bottom: 5.2rem;
+    padding-top: 0.9rem;
+    padding-bottom: 1rem;
   }
 
   .title-word {
-    font-size: clamp(2.7rem, 8.4vh, 4.7rem);
+    font-size: clamp(2.5rem, 8vh, 4.4rem);
   }
 
   .title-year {
-    font-size: clamp(3.4rem, 10.8vh, 6rem);
+    font-size: clamp(3.1rem, 10vh, 5.6rem);
   }
 
   .hero-copy {
-    margin-top: 0.8rem;
-    font-size: 0.86rem;
-    line-height: 1.52;
+    margin-top: 0.65rem;
+    font-size: 0.84rem;
+    line-height: 1.5;
+  }
+
+  .menu-nav {
+    margin-top: 0.75rem;
+    gap: 0.12rem;
+  }
+
+  .menu-item {
+    min-height: 2.5rem;
+    padding-top: 0.36rem;
+    padding-bottom: 0.36rem;
+  }
+
+  .menu-item-label {
+    font-size: 1.02rem;
   }
 
   .preview-note {
     margin-top: 0.7rem;
-    font-size: 0.7rem;
+    font-size: 0.68rem;
+    line-height: 1.5;
   }
 
-  .hero-facts {
-    display: none;
+  .site-footer {
+    padding-top: 0.5rem;
+    padding-bottom: 0.6rem;
   }
 
   .telemetry {
@@ -259,16 +459,240 @@
     margin-top: 0.36rem;
   }
 
+  /* HUD in short windows */
+  .hud-vitals {
+    gap: 0.3rem;
+    width: min(16rem, 40vw);
+  }
+
+  .vital-bar {
+    height: 0.36rem;
+  }
+
+  .hud-weapon {
+    gap: 0.3rem;
+  }
+
+  .hud-tip {
+    display: none;
+  }
+
+  .pointer-hint {
+    bottom: calc(5.2rem + var(--safe-bottom));
+  }
+
+  .wave-banner {
+    top: clamp(4.4rem, 13vh, 6rem);
+    padding: 0.45rem 1.2rem 0.5rem;
+  }
+
+  .wave-banner-title {
+    font-size: 1.3rem;
+  }
+
+  .wave-banner-copy {
+    font-size: 0.7rem;
+  }
+}
+
+/* Short landscape phones with touch controls. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .stage {
+    padding-top: 0.5rem;
+  }
+
+  .eyebrow {
+    display: none;
+  }
+
+  .title-word {
+    font-size: clamp(2rem, 11vh, 2.8rem);
+  }
+
+  .title-year {
+    font-size: clamp(2.6rem, 14vh, 3.6rem);
+  }
+
+  .hero-copy {
+    display: none;
+  }
+
+  .menu-nav {
+    margin-top: 0.65rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.18rem 0.6rem;
+    width: min(100%, 34rem);
+  }
+
+  .menu-item {
+    min-height: 2.35rem;
+    padding: 0.3rem 0.4rem 0.3rem 0.1rem;
+    border-bottom: 1px solid var(--line-soft);
+    grid-template-columns: 1.7rem minmax(0, 1fr);
+  }
+
+  .menu-item-label {
+    font-size: 0.9rem;
+  }
+
+  .menu-item::before {
+    bottom: -1px;
+  }
+
+  .preview-note {
+    margin-top: 0.55rem;
+    font-size: 0.62rem;
+    line-height: 1.45;
+  }
+
   .site-footer {
-    padding-top: 0.55rem;
-    padding-bottom: 0.65rem;
+    display: none;
+  }
+
+  .character-panel {
+    top: max(0.6rem, var(--safe-top));
+    right: max(0.6rem, var(--safe-right));
+    bottom: max(0.6rem, var(--safe-bottom));
+    left: auto;
+    width: min(17rem, 44vw);
+    max-height: none;
+    gap: 0.45rem;
+    padding: 0.7rem 0.8rem;
+  }
+
+  .character-sub {
+    display: none;
+  }
+
+  .character-panel h2 {
+    font-size: 1.25rem;
+  }
+
+  .character-panel .chip-btn {
+    min-height: 1.9rem;
+    padding: 0.28rem 0.5rem;
+    font-size: 0.56rem;
+  }
+
+  /* Touch HUD in landscape: compact bars, smaller stick and buttons. */
+  .hud-top {
+    padding-top: calc(0.5rem + var(--safe-top));
+  }
+
+  .hud-objective {
+    max-width: 40vw;
+  }
+
+  .hud-objective-text {
+    font-size: 0.74rem;
+  }
+
+  .hud-wave {
+    font-size: 0.52rem;
+  }
+
+  .app.is-touch .hud-vitals {
+    bottom: calc(7.6rem + var(--safe-bottom));
+    width: min(10.5rem, 24vw);
+    gap: 0.2rem;
+  }
+
+  .app.is-touch .vital-label {
+    font-size: 0.5rem;
+  }
+
+  .app.is-touch .vital-value strong {
+    font-size: 0.8rem;
+  }
+
+  .joystick-zone {
+    bottom: calc(1.25rem + var(--safe-bottom));
+    width: clamp(5.8rem, 24vh, 7.4rem);
+  }
+
+  .joystick-caption {
+    display: none;
+  }
+
+  .touch-actions {
+    bottom: calc(0.8rem + var(--safe-bottom));
+    gap: 0.36rem;
+  }
+
+  .touch-btn {
+    width: clamp(2.9rem, 14vh, 3.7rem);
+    height: clamp(2.9rem, 14vh, 3.7rem);
+  }
+
+  .touch-btn-label {
+    font-size: 0.64rem;
+  }
+
+  .touch-btn-sub {
+    font-size: 0.42rem;
+  }
+
+  .wave-banner {
+    top: clamp(3.4rem, 11vh, 4.4rem);
+    width: min(70vw, 28rem);
+    padding: 0.35rem 1rem 0.4rem;
+  }
+
+  .wave-banner-title {
+    font-size: 1.05rem;
+  }
+
+  .wave-banner-copy {
+    font-size: 0.62rem;
+  }
+
+  .pointer-hint {
+    display: none;
+  }
+
+  .overlay {
+    place-items: start center;
+  }
+
+  .overlay-card {
+    margin-top: 0.4rem;
+    padding: 0.9rem 1.1rem;
+  }
+
+  .overlay-card h2 {
+    font-size: 1.5rem;
+  }
+
+  .overlay-copy {
+    margin-top: 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .result-stats {
+    margin-top: 0.7rem;
+    gap: 0.4rem;
+  }
+
+  .result-stats div {
+    padding: 0.45rem 0.6rem;
+  }
+
+  .result-stats dd {
+    font-size: 1.05rem;
+  }
+
+  .overlay-actions {
+    margin-top: 0.8rem;
+  }
+
+  .overlay-fineprint {
+    display: none;
   }
 }
 
 @media (max-height: 700px) and (max-width: 640px) {
   .stage {
-    padding-top: 4.9rem;
-    padding-bottom: 8.2rem;
+    padding-top: 0.85rem;
   }
 
   .eyebrow {
@@ -280,17 +704,17 @@
   }
 
   .title-word {
-    font-size: 2.55rem;
+    font-size: 2.45rem;
   }
 
   .title-year {
-    font-size: 3.35rem;
+    font-size: 3.2rem;
   }
 
   .hero-copy {
-    margin-top: 0.6rem;
-    font-size: 0.78rem;
-    line-height: 1.48;
+    margin-top: 0.55rem;
+    font-size: 0.76rem;
+    line-height: 1.46;
   }
 
   .preview-note {
@@ -303,6 +727,32 @@
 @media (hover: none) and (pointer: coarse) {
   .footer-links a:hover {
     color: var(--ivory-dim);
+  }
+
+  .menu-item:hover {
+    padding-left: 0.1rem;
+    background: transparent;
+    color: var(--ivory-dim);
+  }
+
+  .menu-item--primary:hover {
+    background: transparent;
+  }
+
+  .menu-item:hover::before {
+    opacity: 0;
+    transform: scaleY(0.4);
+  }
+
+  .menu-item--primary:hover::before {
+    opacity: 0.75;
+    transform: scaleY(1);
+  }
+
+  .menu-item:active,
+  .action-btn:active,
+  .chip-btn:active {
+    background-color: rgba(255, 122, 26, 0.2);
   }
 }
 
@@ -340,4 +790,26 @@
   .hero {
     animation: none;
   }
+}
+
+/* In-app Reduced motion setting (independent of the OS preference). */
+.is-reduced-motion *,
+.is-reduced-motion *::before,
+.is-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+.is-reduced-motion .brand-beacon,
+.is-reduced-motion .loader-orbit span,
+.is-reduced-motion .hero {
+  animation: none;
+}
+
+.is-reduced-motion .loader-track span {
+  width: 100%;
+  animation: none;
+  opacity: 0.45;
 }
