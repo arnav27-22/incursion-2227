@@ -1,4 +1,5 @@
 import { buildSector } from './Sectors.js';
+import { buildCityExpansion } from './CityExpansion.js';
 /**
  * INCURSION 2227 — bounded 120 m × 120 m futuristic research district.
  * Procedural canvas facade/ground textures, shared materials, instanced
@@ -561,6 +562,7 @@ export class City {
       this._buildEnergyInstallations();
       this._landscape();
     }
+    buildCityExpansion(this, chapter);
     this._batchDistrict();
   }
 

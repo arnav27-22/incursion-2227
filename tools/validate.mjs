@@ -115,6 +115,7 @@ const requiredFiles = [
   'docs/js/game/AudioEngine.js',
   'docs/js/game/CharacterViewer.js',
   'docs/js/game/City.js',
+  'docs/js/game/CityExpansion.js',
   'docs/js/game/Collision.js',
   'docs/js/game/DroneBrain.js',
   'docs/js/game/DroneModel.js',
