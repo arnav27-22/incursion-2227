@@ -7,8 +7,8 @@ import {
 import { CHAPTERS, LIMITS, startPoint, progress, recordVictory } from '../docs/js/game/Campaign.js';
 import { sanitizeSave, createEmptySave } from '../docs/js/game/Settings.js';
 
-test('orbital chapter is the fourth-stage finale of the campaign', () => {
-  assert.equal(CHAPTERS.length, 6);
+test('orbital chapter is the fourth-stage orbital mission of the 13-chapter campaign', () => {
+  assert.equal(CHAPTERS.length, 13);
   assert.equal(CHAPTERS[5], 'ORBITAL INTERCEPT');
   assert.equal(LIMITS[5], ORBIT_STAGE_COUNT);
   assert.equal(ORBIT_TOTAL, 8);
@@ -58,7 +58,7 @@ test('orbital remaining count and score arithmetic', () => {
   assert.equal(orbitalScore(0, 0, 0), 0);
 });
 
-test('chapter 5 checkpoints sanitise, unlock after chapter 4 and finish the campaign', () => {
+test('chapter 5 checkpoints sanitise, unlock after chapter 4 and hand off to chapter 6', () => {
   let save = createEmptySave();
   for (let c = 0; c < 4; c++) save = recordVictory(save, c, 600);
   assert.equal(progress(save).unlocked, 4);
@@ -80,12 +80,15 @@ test('chapter 5 checkpoints sanitise, unlock after chapter 4 and finish the camp
     assert.equal(loaded.checkpoint.waveIndex, stage);
     assert.equal(loaded.checkpoint.altitude, ORBIT_ALTITUDE);
   }
-  assert.equal(sanitizeSave({ ...save, checkpoint: startPoint(5, LIMITS[5]) }), null, 'stage past the finale is rejected');
+  assert.equal(sanitizeSave({ ...save, checkpoint: startPoint(5, LIMITS[5]) }), null, 'stage past the orbital mission is rejected');
+  assert.equal(sanitizeSave({ ...save, checkpoint: startPoint(6, 0) }), null, 'chapter 6 stays locked before chapter 5 is won');
 
   const won = recordVictory(save, 5, 3600);
-  assert.equal(won.completed, true);
-  assert.equal(won.checkpoint, null);
+  assert.equal(won.completed, false);
+  assert.equal(won.checkpoint.chapter, 6);
+  assert.equal(sanitizeSave(won).checkpoint.chapter, 6);
+  assert.equal(sanitizeSave(won).checkpoint.altitude, 460000);
   assert.equal(won.scores[5], 3600);
   assert.equal(won.bestScore, 3600);
-  assert.equal(progress(won).unlocked, 5);
+  assert.equal(progress(won).unlocked, 6);
 });

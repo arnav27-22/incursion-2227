@@ -1,18 +1,20 @@
-import { Guardian, PARTS } from './Guardian.js';
+import { Guardian, PARTS, NEXUS_HP, NEXUS_PHASE_NAMES } from './Guardian.js';
 import * as T from '../../vendor/three/three.module.min.js';
 import { GeometryBatch } from '../utilities/geometry.js';
 
 /** Hinged walkers. One mesh per finish per independently animated assembly. */
 export class Walker {
-  constructor(type){
+  constructor(type,{hpScale=1}={}){
     this.group=new T.Group();
-    const hunter=type==='hunter';
-    const heavy=type==='titan'||type==='atlas';
-    this.scale=type==='atlas'?3.1:heavy?1.72:hunter?.74:1;
+    const hunter=type==='hunter'||type==='temporal';
+    const nexus=type==='nexus';
+    const bulwark=type==='bulwark';
+    const heavy=type==='titan'||type==='atlas'||bulwark||nexus;
+    this.scale=nexus?3.9:type==='atlas'?3.1:bulwark?1.95:heavy?1.72:hunter?.74:1;
     this.radius=this.scale*(hunter?.85:.69);
     this.group.scale.setScalar(this.scale);
     this.coreMaterial=new T.MeshBasicMaterial({color:0xff4822});
-    this.glowMaterial=new T.MeshStandardMaterial({color:heavy?0x936345:0x50687b,metalness:.55,roughness:.38});
+    this.glowMaterial=new T.MeshStandardMaterial({color:type==='temporal'?0x8750bc:heavy?0x936345:0x50687b,metalness:.55,roughness:.38});
     const mats={shell:this.glowMaterial,eye:this.coreMaterial};
     const cube=new T.BoxGeometry();
     const build=(parent,parts)=>{
@@ -44,8 +46,10 @@ export class Walker {
         [side*.08,-.16,-.12,.09,.5,.14]]);
       this.guns.push(gun);
     }
-    if(type==='atlas'){
-      this.guardian=new Guardian();
+    if(type==='atlas'||type==='nexus'){
+      this.guardian=nexus
+        ? new Guardian({hp:NEXUS_HP,name:'NEXUS PRIME',phases:NEXUS_PHASE_NAMES,hpScale})
+        : new Guardian({hpScale});
       this.nodes=PARTS.map(([x,y,z])=>{
         const node=new T.Mesh(new T.IcosahedronGeometry(.74/this.scale,1),this.coreMaterial);
         node.position.set(x/this.scale,y/this.scale,z/this.scale);

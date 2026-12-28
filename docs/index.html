@@ -48,6 +48,7 @@
                 <span class="menu-item-note" id="continue-note">Checkpoint</span>
               </button>
               <button id="btn-missions" class="menu-item" type="button" data-open-panel="missions"><span class="menu-item-label">Mission Select</span></button>
+              <button id="btn-story" class="menu-item" type="button" data-open-panel="story"><span class="menu-item-label">Story Archive</span></button>
               <button id="btn-settings" class="menu-item" type="button" data-open-panel="settings">
                 <span class="menu-item-label">Settings</span>
               </button>
@@ -101,6 +102,18 @@
               <div id="chapter-list"></div>
               <button type="button" class="chip-btn" id="reset-run">Reset campaign</button>
             </section>
+            <section id="panel-story" class="panel" data-panel="story" aria-label="Story archive" hidden>
+              <p class="panel-note">
+                Story archive. Every mission opens with command and pilot radio traffic. The lines are shown
+                as captioned subtitles during play when Radio captions is on (Settings → Radio captions).
+              </p>
+              <div id="story-list" class="story-list"></div>
+              <p class="panel-note">
+                Setting: Meridian District, 2227. A fictional defence network has turned against Earth;
+                AEGIS-7 fights from the research campus to orbit, through a rift between two Earths and
+                back to a rebuilt city where NEXUS PRIME waits.
+              </p>
+            </section>
             <section id="panel-settings" class="panel" data-panel="settings" aria-label="Settings" hidden>
               <div class="setting-row">
                 <label for="setting-quality">
@@ -123,6 +136,29 @@
                 <select id="setting-avatar" data-setting="avatar">
                   <option value="aegis">AEGIS-7 · procedural</option>
                   <option value="cyborg">SECURITY CYBORG · glTF (CC BY 4.0)</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <label for="setting-difficulty">
+                  Difficulty
+                  <span class="setting-hint">Cadet reduces enemy hull and damage; Veteran raises both. Standard is the tuned baseline. Scores are unchanged across difficulties.</span>
+                </label>
+                <select id="setting-difficulty" data-setting="difficulty">
+                  <option value="cadet">Story (Cadet) — 100s incursion, lighter damage</option>
+                  <option value="standard">Standard — tuned baseline</option>
+                  <option value="veteran">Veteran — enemy damage +35%, hull +20%</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <label for="setting-suit">
+                  AEGIS-7 suit finish
+                  <span class="setting-hint">Cosmetic only. The MK-II obsidian and cyan finish is earned by clearing NEXUS PRIME; it applies to the AEGIS-7 avatar in ground missions.</span>
+                </label>
+                <select id="setting-suit" data-setting="suit">
+                  <option value="standard">AEGIS-7 Standard · ivory and signal orange</option>
+                  <option value="mk2">AEGIS-7 MK-II · obsidian and cyan (NEXUS PRIME reward)</option>
                 </select>
               </div>
 
@@ -200,6 +236,34 @@
                 <input type="range" id="setting-interfaceVolume" data-setting="interfaceVolume" min="0" max="1" step="0.05" />
               </div>
               <div class="setting-row">
+                <label for="setting-weaponsVolume">Weapons<output for="setting-weaponsVolume" id="value-weaponsVolume"></output></label>
+                <input type="range" id="setting-weaponsVolume" data-setting="weaponsVolume" min="0" max="1" step="0.05" />
+              </div>
+              <div class="setting-row">
+                <label for="setting-characterVolume">Suit and movement<output for="setting-characterVolume" id="value-characterVolume"></output></label>
+                <input type="range" id="setting-characterVolume" data-setting="characterVolume" min="0" max="1" step="0.05" />
+              </div>
+              <div class="setting-row">
+                <label for="setting-enemiesVolume">Enemy effects<output for="setting-enemiesVolume" id="value-enemiesVolume"></output></label>
+                <input type="range" id="setting-enemiesVolume" data-setting="enemiesVolume" min="0" max="1" step="0.05" />
+              </div>
+              <div class="setting-row">
+                <label for="setting-aircraftVolume">Aircraft systems<output for="setting-aircraftVolume" id="value-aircraftVolume"></output></label>
+                <input type="range" id="setting-aircraftVolume" data-setting="aircraftVolume" min="0" max="1" step="0.05" />
+              </div>
+              <div class="setting-row">
+                <label for="setting-cinematicsVolume">Cinematic cues<output for="setting-cinematicsVolume" id="value-cinematicsVolume"></output></label>
+                <input type="range" id="setting-cinematicsVolume" data-setting="cinematicsVolume" min="0" max="1" step="0.05" />
+              </div>
+              <div class="setting-row">
+                <label for="setting-dialogueVolume">Radio cues<output for="setting-dialogueVolume" id="value-dialogueVolume"></output></label>
+                <input type="range" id="setting-dialogueVolume" data-setting="dialogueVolume" min="0" max="1" step="0.05" />
+              </div>
+              <div class="setting-row">
+                <label for="setting-musicVolume">Music<output for="setting-musicVolume" id="value-musicVolume"></output></label>
+                <input type="range" id="setting-musicVolume" data-setting="musicVolume" min="0" max="1" step="0.05" />
+              </div>
+              <div class="setting-row">
                 <label for="setting-fov">Field of view<output for="setting-fov" id="value-fov"></output></label>
                 <input type="range" id="setting-fov" data-setting="fov" min="54" max="80" step="1" />
               </div>
@@ -240,6 +304,38 @@
               </div>
 
               <div class="setting-row setting-row--toggle">
+                <label for="setting-attackLayout">Shield / shockwave or missile</label>
+                <select id="setting-attackLayout" data-setting="attackLayout">
+                  <option value="default">E / Q</option>
+                  <option value="swap">Q / E</option>
+                </select>
+              </div>
+              <div class="setting-row setting-row--toggle">
+                <label for="setting-invertY">Invert vertical aim</label>
+                <input id="setting-invertY" type="checkbox" />
+              </div>
+              <div class="setting-row setting-row--toggle">
+                <label for="setting-highContrast">High contrast HUD</label>
+                <input id="setting-highContrast" type="checkbox" />
+              </div>
+              <div class="setting-row setting-row--toggle">
+                <label for="setting-reduceFlashes">Reduce screen flashes</label>
+                <input id="setting-reduceFlashes" type="checkbox" />
+              </div>
+              <div class="setting-row setting-row--toggle">
+                <label for="setting-captions">
+                  <span>Radio captions</span>
+                  <span class="setting-hint">Shows mission dialogue as written subtitles. Every radio line is also logged in the Story Archive.</span>
+                </label>
+                <input id="setting-captions" type="checkbox" checked />
+              </div>
+
+              <div class="setting-row">
+                <label for="setting-hudScale">HUD scale<output for="setting-hudScale" id="value-hudScale"></output></label>
+                <input type="range" id="setting-hudScale" data-setting="hudScale" min="0.85" max="1.25" step="0.05" />
+              </div>
+
+              <div class="setting-row setting-row--toggle">
                 <span class="setting-label" id="fullscreen-label">Fullscreen</span>
                 <button id="btn-fullscreen" class="chip-btn" type="button" aria-describedby="fullscreen-label">
                   Enter fullscreen
@@ -257,6 +353,9 @@
             <section id="panel-controls" class="panel" data-panel="controls" aria-label="Controls" hidden>
               <p class="panel-note">T interacts or skips boarding. Follow the arrow and approach within 3.6 m. Use Tab or 1–5 for rifle, arc, beam, launcher and blade. C crouches or slides while sprinting. Jump over low striped cover. F dashes once in air, B boosts, G slows nearby enemies and V activates overdrive after four kills.</p>
               <p class="panel-note">Flight · T starts engines. W adds thrust, S brakes, Shift boosts. A/D bank, ↑/↓ pitch, H toggles auto-level and Z changes view. Track the red interceptor, fire or press Q at full lock. Bank away from warnings or hold E. On touch, steer with the stick, use the extra flight keys and tap Jump to change camera.</p>
+              <p class="panel-note">Space combat · Steer with arrows or drag. W/S thrust and reverse, A/D bank and strafe, V/C climb and descend. R brakes, H switches assisted or inertial flight. Z changes view. Use Shift to boost, E to shield and G to disrupt fighters. Select 1 Pulse, 2 Rail or 3 Nova. Hold fire to charge Rail. Q launches a locked missile. Centre the ship before entering ECLIPSE, then reverse after the reactor breaks.</p>
+              <p class="panel-note">Two Earths · Shoot each carrier, fly through its core and keep firing on the matching anchor. E just before a surge charges the final beam. G reverses debris for 40 energy. V slows hostiles for four seconds. Standard gives you 75 seconds.</p>
+              <p class="panel-note">Standard controller · Left stick moves on foot, right stick looks, triggers aim and fire. A jumps, B dodges, X interacts. Left bumper shields and right bumper triggers the shockwave.</p>
               <div class="control-columns">
                 <div>
                   <h3 class="panel-subtitle">Keyboard &amp; mouse</h3>
@@ -346,6 +445,40 @@
                     <li>A checkpoint is saved at the start of every wave. CONTINUE appears only when a valid unfinished checkpoint exists</li>
                   </ul>
                 </article>
+                <article class="intel-card">
+                  <p class="intel-kicker">Phase 3 · Orbit</p>
+                  <h3>Space-combat enemy classes</h3>
+                  <ul class="intel-list">
+                    <li><strong>VIPER</strong> — interceptor, 70 HP, +180 score; fast weaving passes</li>
+                    <li><strong>WRAITH</strong> — flanker, 95 HP, +240 score; crosses the bow in pairs</li>
+                    <li><strong>BASTION</strong> — weapons platform, 230 HP, +420 score; long-range twin shots</li>
+                    <li><strong>REAPER</strong> — heavy gunship, 310 HP, +620 score</li>
+                    <li><strong>ECLIPSE</strong> — mothership, 540 HP, +1100 score. Destroy two batteries, two generators and the reactor</li>
+                    <li>Systems: Pulse Cannon, Rail Lance, Arc Nova, Homing Salvo (full lock), Ion Shield, Quantum Drive</li>
+                  </ul>
+                </article>
+                <article class="intel-card">
+                  <p class="intel-kicker">Phase 4 · Two Earths</p>
+                  <h3>Stabilisation window</h3>
+                  <ul class="intel-list">
+                    <li>75 seconds on Standard to stabilise three rift anchors: North rift, Equatorial seam and Mirror core</li>
+                    <li>Collect a carrier core for each anchor. Hold fire on target for 4.2 seconds, less on the final beam after a timed absorption</li>
+                    <li>Rift surges telegraph before striking; hold E to absorb them with the shield</li>
+                    <li>Three outcomes: <strong>stabilised</strong> (victory), <strong>collapse</strong> (timeout) or <strong>lost</strong> (hull destroyed)</li>
+                    <li>Score: 420 per anchor + 8 per second remaining + 4 per hull point</li>
+                  </ul>
+                </article>
+                <article class="intel-card">
+                  <p class="intel-kicker">Phase 5 · Future city</p>
+                  <h3>New machines</h3>
+                  <ul class="intel-list">
+                    <li><strong>Reaver</strong> — fast airborne hunter, 140 HP, +240 score</li>
+                    <li><strong>Bulwark</strong> — shielded heavy walker, 320 HP, +460 score</li>
+                    <li><strong>NEXUS PRIME</strong> — final boss, 740 HP across three phases: Firewall shields, Armour lattice and exposed core</li>
+                    <li>Future districts: Neo-Meridian (RETURN TO EARTH, NEON CITADEL), Neo-Core (GHOST PROTOCOL) and the NEXUS citadel arena</li>
+                    <li>Difficulty (Cadet / Standard / Veteran) scales enemy hull and damage only; scores stay comparable</li>
+                  </ul>
+                </article>
                 <article class="intel-card intel-card--note">
                   <p class="intel-kicker">Fictional depiction</p>
                   <h3>Non-affiliation notice</h3>
@@ -359,7 +492,7 @@
                 </article>
               </div>
               <p class="panel-note">
-                The defence network has turned against Earth. Reconnect three relays in Blackout, rescue a service unit in Fallen District, defeat ATLAS-9 in Last Launch and escape the atmosphere in STRATOS-X1. Your latest checkpoint stays in this browser.
+                The 13-mission campaign runs from FIRST CONTACT through BLACKOUT, FALLEN DISTRICT, LAST LAUNCH, BREAKING ATMOSPHERE, ORBITAL INTERCEPT, TIDAL GAUNTLET, ECLIPSE LINE and TWO EARTHS, then returns to a rebuilt Meridian for RETURN TO EARTH, NEON CITADEL, GHOST PROTOCOL and the NEXUS PRIME finale. Your latest checkpoint stays in this browser.
               </p>
             </section>
 
@@ -379,6 +512,14 @@
                 </div>
                 <div>
                   <dt>Phase 2B</dt><dd>Arnav Pagare directed the campaign expansion with implementation and verification assistance from OpenAI Codex.</dd>
+                </div>
+                <div>
+                  <dt>Phase 3–6</dt>
+                  <dd>
+                    Arnav Pagare directed the orbital warfare, Two Earths stabilisation, future-city ground missions
+                    and story/accessibility work. Implementation, tests and headless verification were written in an
+                    OpenCode agent session using the DeepSeek V4.1 Flash model.
+                  </dd>
                 </div>
                 <div>
                   <dt>Phase 2A</dt>
@@ -413,7 +554,7 @@
                 </div>
                 <div>
                   <dt>Competition status</dt>
-                  <dd>Single-player prototype. Not submitted to the Astra 6.3 Game Builders Challenge or any other competition.</dd>
+                  <dd>Single-player review build. Not submitted to the Astra 6.3 Game Builders Challenge or any other competition; submission remains the creator's decision.</dd>
                 </div>
               </dl>
               <p class="panel-note">
@@ -432,6 +573,10 @@
         <div class="hud-vignette hud-vignette--damage" id="damage-vignette" aria-hidden="true"></div>
         <div class="hud-vignette hud-vignette--shield" id="shield-vignette" aria-hidden="true"></div>
 
+        <div id="radio-captions" class="radio-captions" role="status" aria-live="polite" hidden>
+          <span class="radio-captions-who" id="radio-captions-who"></span>
+          <span class="radio-captions-text" id="radio-captions-text"></span>
+        </div>
         <div id="boss-status" hidden></div>
         <div id="air-target" hidden></div>
         <div id="flight-strip" hidden></div>
@@ -446,7 +591,7 @@
           </div>
           <div class="hud-status">
             <span class="hud-chip hud-chip--enemies">
-              <span class="hud-chip-label">Hostiles</span>
+              <span class="hud-chip-label" id="hud-hostiles-label">Hostiles</span>
               <strong id="hud-enemies">0</strong>
             </span>
             <span class="hud-chip">
@@ -484,7 +629,7 @@
         <section class="hud-vitals" aria-label="Suit status">
           <div class="vital vital--health" id="vital-health">
             <div class="vital-head">
-              <span class="vital-label">Health</span>
+              <span class="vital-label" id="vital-health-label">Health</span>
               <span class="vital-value"><strong id="hud-health-value">100</strong><span>/100</span></span>
             </div>
             <div class="vital-bar"><span id="hud-health-fill" class="vital-fill"></span></div>
@@ -601,7 +746,7 @@
               <dd id="result-enemies">0 / 8</dd>
             </div>
             <div>
-              <dt>Health remaining</dt>
+              <dt id="result-health-label">Health remaining</dt>
               <dd id="result-health">0</dd>
             </div>
             <div class="result-score">

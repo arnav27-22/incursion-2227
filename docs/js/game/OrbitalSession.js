@@ -13,6 +13,8 @@ import { fly, strike } from './FlightPhysics.js';
 import { startPoint } from './Campaign.js';
 import { clamp } from './Collision.js';
 import { FlightWorld } from './FlightWorld.js';
+import { scaleIncoming } from './Difficulty.js';
+import { radioLine } from './Radio.js';
 import {
   ORBIT_ALTITUDE,
   ORBIT_CHAPTER,
@@ -35,6 +37,7 @@ const NODE_RADIUS = 0.2;
 export class OrbitalSession {
   constructor(renderer, profile, options) {
     Object.assign(this, options);
+    this.difficulty = options?.settings?.difficulty || 'standard';
     this.chapter = ORBIT_CHAPTER;
     this.totalEnemies = ORBIT_TOTAL;
     this.scene = new T.Scene();
@@ -157,7 +160,7 @@ export class OrbitalSession {
     this.kills = state.kills;
     this.coresDestroyed = state.cores;
     this.elapsed = Number(cp?.elapsed) || 0;
-    this.cockpit = stage === 0;
+    this.cockpit = false;
     this.finished = false; this.paused = false;
     this.lock = 0; this.nodeHp = 0; this.nodeIndex = -1; this.nodeMaxHp = 100;
     this.fireCd = 0; this.missileCd = 0; this.accumulator = 0; this.time = 0;
@@ -167,6 +170,7 @@ export class OrbitalSession {
     this.effects.reset(); this.world.reset();
     this._syncCarrier();
     this.save(); this.present(0);
+    this.onRadio?.(radioLine(ORBIT_CHAPTER, 0));
   }
 
   save() {
@@ -196,11 +200,13 @@ export class OrbitalSession {
     this.enemy.visible = this.bolt.visible = this.missile.visible = false;
     this._syncCarrier();
     this.save();
+    if (this.f.stage === 3) this.onRadio?.(radioLine(ORBIT_CHAPTER, 1));
   }
 
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   setReducedMotion(on) { this.reducedMotion = on; }
   setPaused(value) { this.paused = value; }
+  setDifficulty(value) { this.difficulty = value || 'standard'; }
   retryCheckpoint() { this.reset(this.waveCheckpoint); }
   restartMission() { this.reset(startPoint(ORBIT_CHAPTER)); }
 
@@ -322,7 +328,7 @@ export class OrbitalSession {
       this.bolt.position.addScaledVector(this.boltVelocity, dt);
       this.bolt.position.x += this.f.bank * dt * 21;
       if (this.bolt.position.z <= 1) {
-        if (Math.abs(this.bolt.position.x) < 6) strike(this.f, 16);
+        if (Math.abs(this.bolt.position.x) < 6) strike(this.f, scaleIncoming(16, this.difficulty));
         this.bolt.visible = false;
       }
     }
@@ -351,7 +357,6 @@ export class OrbitalSession {
       c.missile = this.pendingMissile; this.pendingMissile = false;
       this.combat(step, c);
       if (!f.hull) { this.finish(false); break; }
-      if (this.reveal > 0) this.reveal += step;
       if (orbitalStageComplete(f.stage, this.kills, this.coresDestroyed)) {
         if (f.stage < ORBIT_STAGE_COUNT - 1) {
           f.stage++;

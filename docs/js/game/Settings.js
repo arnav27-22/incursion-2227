@@ -1,4 +1,5 @@
-import { LIMITS, progress } from './Campaign.js';
+import { LIMITS, missionFor, progress } from './Campaign.js';
+import { DIFFICULTIES } from './Difficulty.js';
 /**
  * INCURSION 2227 — versioned settings and mission save persistence.
  * All storage access is wrapped: private browsing, quota errors and corrupted
@@ -20,17 +21,33 @@ export const SHADOW_CHOICES = Object.freeze(['auto', 'off', 'low', 'medium', 'hi
 export const DETAIL_CHOICES = Object.freeze(['auto', 'low', 'medium', 'high']);
 export const AA_CHOICES = Object.freeze(['auto', 'on', 'off']);
 export const AVATAR_CHOICES = Object.freeze(['aegis', 'cyborg']);
+export const SUIT_CHOICES = Object.freeze(['standard', 'mk2']);
 
 export const DEFAULT_SETTINGS = Object.freeze({
   version: SETTINGS_VERSION,
   quality: 'auto',
   avatar: 'aegis',
+  suit: 'standard',
+  difficulty: 'standard',
+  hudScale: 1,
+  invertY: false,
+  highContrast: false,
+  reduceFlashes: false,
+  captions: true,
   resolutionScale: 1,
   shadowQuality: 'auto',
   textureQuality: 'auto',
   environmentDetail: 'auto',
   particleDensity: 1,
   antialiasing: 'auto',
+  attackLayout: 'default',
+  weaponsVolume: 1,
+  characterVolume: 1,
+  enemiesVolume: 1,
+  aircraftVolume: 1,
+  cinematicsVolume: 1,
+  dialogueVolume: 1,
+  musicVolume: 1,
   masterVolume: 0.8,
   sfxVolume: 0.9,
   ambienceVolume: 0.7,
@@ -69,17 +86,34 @@ export function sanitizeSettings(raw, defaults = DEFAULT_SETTINGS) {
   const source = raw && typeof raw === 'object' ? raw : {};
   const quality = sanitizeChoice(source.quality, QUALITY_CHOICES, base.quality);
   const avatar = sanitizeChoice(source.avatar, AVATAR_CHOICES, base.avatar);
+  const suit = sanitizeChoice(source.suit, SUIT_CHOICES, base.suit);
+  const difficulty = sanitizeChoice(source.difficulty, DIFFICULTIES, base.difficulty);
   const shoulderSide = source.shoulderSide === 'left' ? 'left' : 'right';
   return {
     version: SETTINGS_VERSION,
     quality,
     avatar,
+    suit,
+    difficulty,
+    hudScale: sanitizeNumber(source.hudScale, 0.85, 1.25, base.hudScale),
+    invertY: sanitizeBoolean(source.invertY, base.invertY),
+    highContrast: sanitizeBoolean(source.highContrast, base.highContrast),
+    reduceFlashes: sanitizeBoolean(source.reduceFlashes, base.reduceFlashes),
+    captions: sanitizeBoolean(source.captions, base.captions),
     resolutionScale: sanitizeNumber(source.resolutionScale, 0.5, 1, base.resolutionScale),
     shadowQuality: sanitizeChoice(source.shadowQuality, SHADOW_CHOICES, base.shadowQuality),
     textureQuality: sanitizeChoice(source.textureQuality, DETAIL_CHOICES, base.textureQuality),
     environmentDetail: sanitizeChoice(source.environmentDetail, DETAIL_CHOICES, base.environmentDetail),
     particleDensity: sanitizeNumber(source.particleDensity, 0.4, 1.5, base.particleDensity),
     antialiasing: sanitizeChoice(source.antialiasing, AA_CHOICES, base.antialiasing),
+    attackLayout: sanitizeChoice(source.attackLayout, ['default','swap'], base.attackLayout),
+    weaponsVolume: sanitizeNumber(source.weaponsVolume, 0, 1, base.weaponsVolume),
+    characterVolume: sanitizeNumber(source.characterVolume, 0, 1, base.characterVolume),
+    enemiesVolume: sanitizeNumber(source.enemiesVolume, 0, 1, base.enemiesVolume),
+    aircraftVolume: sanitizeNumber(source.aircraftVolume, 0, 1, base.aircraftVolume),
+    cinematicsVolume: sanitizeNumber(source.cinematicsVolume, 0, 1, base.cinematicsVolume),
+    dialogueVolume: sanitizeNumber(source.dialogueVolume, 0, 1, base.dialogueVolume),
+    musicVolume: sanitizeNumber(source.musicVolume, 0, 1, base.musicVolume),
     masterVolume: sanitizeNumber(source.masterVolume, 0, 1, base.masterVolume),
     sfxVolume: sanitizeNumber(source.sfxVolume, 0, 1, base.sfxVolume),
     ambienceVolume: sanitizeNumber(source.ambienceVolume, 0, 1, base.ambienceVolume),
@@ -187,10 +221,17 @@ function sanitizeCheckpoint(raw, waveCount) {
   if (chapter) waveCount = LIMITS[chapter];
   const waveIndex = Number(raw.waveIndex);
   if (!Number.isInteger(waveIndex) || waveIndex < 0 || waveIndex >= waveCount) return null;
+  // Altitude is derived from the mission definition so saves stay in sync with
+  // the expanded campaign; chapter 4 keeps its per-stage atmospheric levels.
+  const atmosphere = chapter === 4 ? [0, 3200, 11500][waveIndex] : undefined;
+  const altitude = atmosphere ?? missionFor(chapter)?.altitude;
   return {
     ...(raw.chapter !== undefined ? {chapter} : {}),
-    ...(chapter === 4 ? { altitude:[0,3200,11500][waveIndex] } : {}),
-    ...(chapter === 5 ? { altitude:420000 } : {}),
+    ...(chapter === 12 && waveIndex === 3 && [1,2].includes(raw.nexusPhase) ? { nexusPhase:raw.nexusPhase } : {}),
+    ...(chapter === 7 && waveIndex === 3 && [2,4].includes(raw.part) ? { part:raw.part } : {}),
+    ...(chapter === 8 && waveIndex > 0 && Number.isFinite(raw.seconds) ?
+      { seconds:clamp(raw.seconds, 0, 100), absorbed:raw.absorbed === true } : {}),
+    ...(altitude !== undefined ? { altitude } : {}),
     waveIndex,
     health: clamp(Number(raw.health) || 0, 0, 100),
     energy: clamp(Number(raw.energy) || 0, 0, 100),

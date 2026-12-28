@@ -1,5 +1,9 @@
 # Testing
 
+## Thirteen-chapter campaign review
+
+Validation, test, check and build were run separately. 663 checks and 96 tests passed. Vite built with a chunk-size advisory. [Browser scenarios and limitations](reports/final/README.md) cover accelerated progression, Low frame samples and separate checks of input, saves, context restoration and fallback. Open manual checks are in RELEASE_CHECKLIST.md.
+
 ## Phase 2B / Phase 3 — local review branch checks (2026-12-28)
 
 **Automated:** `npm run check` passed — validator **523 checks**, Node tests **74 passed / 0 failed** (new `tests/gameplay.test.mjs` case: avatar setting defaults to `aegis` and sanitises/parses `cyborg` only for known ids) (`tests/quality.test.mjs`, `tests/noise.test.mjs`, `tests/gameplay.test.mjs`, `tests/combat-art.test.mjs`, `tests/phase2a.test.mjs`, `tests/campaign.test.mjs`, `tests/flight.test.mjs`, `tests/orbital.test.mjs`). `npm run build` passed: single JS chunk 999.89 kB (gzip 270.62 kB), CSS 52.12 kB (gzip 11.54 kB), HTML 40.50 kB (gzip 8.75 kB), plus the emitted `cyborg-*.gltf` asset; chunk-size advisory only.

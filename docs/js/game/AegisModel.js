@@ -127,12 +127,13 @@ function prismGeometry(points, depth, bevel = 0.012, q = QUALITY.medium) {
   return geometry;
 }
 
-export function createAegisMaterials(textureSize = 256) {
-  const ceramicMaps = createArmorTextureSet(textureSize, { base: '#e7deca', wear: '#8d8374' });
+export function createAegisMaterials(textureSize = 256, suit = 'standard') {
+  const mk2 = suit === 'mk2';
+  const ceramicMaps = createArmorTextureSet(textureSize, mk2 ? { base: '#26364f', wear: '#0c141f' } : { base: '#e7deca', wear: '#8d8374' });
   const textures = ceramicMaps ? [ceramicMaps.map, ceramicMaps.roughnessMap] : [];
   const standard = (color, options = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.25, ...options });
   const materials = {
-    ivory: standard(0xf2ead9, {
+    ivory: standard(mk2 ? 0x27374f : 0xf2ead9, {
       roughness: 0.42,
       metalness: 0.2,
       roughnessMap: ceramicMaps?.roughnessMap || null,
@@ -146,18 +147,18 @@ export function createAegisMaterials(textureSize = 256) {
       roughnessMap: ceramicMaps?.roughnessMap || null,
       envMapIntensity: 1.25,
     }),
-    accent: standard(0xff7a1a, {
+    accent: standard(mk2 ? 0x39e6ff : 0xff7a1a, {
       roughness: 0.46,
       metalness: 0.24,
-      emissive: 0x2b0c00,
+      emissive: mk2 ? 0x0b4152 : 0x2b0c00,
       emissiveIntensity: 0.22,
       envMapIntensity: 0.8,
     }),
-    visor: standard(0xff8a3c, {
+    visor: standard(mk2 ? 0xaef5ff : 0xff8a3c, {
       roughness: 0.1,
       metalness: 0.94,
-      emissive: 0xff5a12,
-      emissiveIntensity: 0.065,
+      emissive: mk2 ? 0x2ad4ff : 0xff5a12,
+      emissiveIntensity: mk2 ? 0.32 : 0.065,
       envMapIntensity: 1.9,
     }),
     glow: standard(0x39e6ff, {
@@ -187,14 +188,15 @@ export function createAegisMaterials(textureSize = 256) {
 }
 
 export class AegisModel {
-  constructor({ quality = 'medium', textureSize } = {}) {
+  constructor({ quality = 'medium', textureSize, suit = 'standard' } = {}) {
     this.quality = QUALITY[quality] ? quality : 'medium';
+    this.suit = suit === 'mk2' ? 'mk2' : 'standard';
     this.q = QUALITY[this.quality];
     this.root = new THREE.Group();
     this.root.name = 'Root';
     this.groups = { Root: this.root };
     this.userData = { height: 1.96 };
-    const { materials, textures } = createAegisMaterials(textureSize || (this.quality === 'low' ? 128 : this.quality === 'medium' ? 256 : 512));
+    const { materials, textures } = createAegisMaterials(textureSize || (this.quality === 'low' ? 128 : this.quality === 'medium' ? 256 : 512), this.suit);
     this.materials = materials;
     this._textures = textures;
     this._geometries = [];

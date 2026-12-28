@@ -1,5 +1,11 @@
 # Graphics Pipeline
 
+## Phase 3–6 local review
+
+Earth combines a local land mask, procedural terrain colour, drifting clouds, reflected sunlight, city lights and a limb glow. FlightWorld shares the coastline texture between planets. ECLIPSE uses instanced armour. Descent renders the existing district and aircraft in real time. Planet positions and timing are cinematic approximations.
+
+Earlier milestone notes follow.
+
 ## 0.3.0 graphics changes
 
 The title and mission use buildSkyAndLights with procedural cloud noise, analytic planet shading and a generated reflection probe. The title uses two spheres and a separate lightweight skyline. The mission uses one incurring world behind the district. Low uses projected contact shading. Medium and High enable directional shadow maps by default. The renderer uses ACES and sRGB. No bloom pass is active.

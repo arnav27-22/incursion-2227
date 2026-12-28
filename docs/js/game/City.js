@@ -413,27 +413,37 @@ const PLANET_FRAGMENT = FIELD + /* glsl */ `
   varying vec3 vNormalW;
   varying vec3 vRay;
   uniform float seed;
+  uniform float space;
+  uniform sampler2D coast;
   void main() {
     vec3 n = normalize(vNormalW);
     vec3 ray = normalize(vRay);
     float rim = 1.-clamp(dot(-ray,n),0.,1.);
-    float day = smoothstep(-.2,.58,dot(n,uSunDirection));
+    vec3 sunDir = normalize(mix(uSunDirection, vec3(.82,.51,-.42),space));
+    float day = smoothstep(-.14,.52,dot(n,sunDir));
     vec2 p = vec2(n.x+.23*n.z,n.y-.29*n.z)*5.+seed;
     float f = fbm(p);
     p += .12*sin(24.*f+2.*p.yx);
     float detail = fbm(p*6.);
-    float land = smoothstep(.56,.585,f+.24*(detail-.4));
-    vec3 ocean = mix(vec3(.023,.135,.285),vec3(.14,.52,.65),smoothstep(.44,.59,f));
-    vec3 terrain = mix(vec3(.12,.29,.24),vec3(.74,.58,.36),detail);
+    float mirror = step(20.,seed);
+    float longitude = atan(n.x,-n.z)*.159155 + .55 + (seed-12.)*.079
+      + uTime*mix(.00065,-.0012,mirror);
+    float latitude = asin(clamp(n.y,-1.,1.))*.31831+.5;
+    float land = texture2D(coast,vec2(longitude,latitude)).r;
+    vec3 ocean = mix(vec3(.009,.055,.16),vec3(.035,.265,.46),smoothstep(.44,.59,f));
+    vec3 terrain = mix(vec3(.07,.21,.135),vec3(.73,.54,.32),smoothstep(.3,.74,detail+.11*cos(9.*n.y)));
     vec3 albedo = mix(ocean,terrain,land);
     float band = fbm(p*vec2(2.,5.)+vec2(uTime*.025,seed));
     float clouds = smoothstep(.45,.72,band+.19*(detail-.5));
-    albedo = mix(albedo,vec3(.99,.95,.89),clouds);
-    vec3 color = mix(vec3(.065,.12,.22)+.08*albedo,albedo,day);
+    albedo = mix(albedo,vec3(.85,.92,.99),smoothstep(.93,.998,abs(n.y)+.08*(detail-.5)));
+    float glint = pow(max(0.,dot(reflect(-sunDir,n),-ray)),60.);
+    albedo += vec3(1.,.82,.59)*glint*(1.-land)*.85;
+    albedo = mix(albedo,vec3(.99,.97,.94),clouds*.93);
+    vec3 color = mix(vec3(.008,.019,.052)+.105*albedo,albedo,day);
     float cities = smoothstep(.86,1.,texture2D(field,p*1.75).r);
-    color += vec3(.98,.61,.31)*cities*land*(1.-day)*(1.-clouds)*.72;
-    color += vec3(.17,.41,.64)*pow(rim,2.)+vec3(.68,.79,.94)*pow(rim,9.);
-    color = mix(color,vec3(.93,.63,.47),.8*(1.-smoothstep(.01,.46,ray.y)));
+    color += mix(vec3(.98,.61,.31),vec3(.95,.125,.27),mirror)*cities*land*(1.-day)*(1.-clouds)*.72;
+    color += vec3(.17,.41,.64)*pow(rim,2.)+vec3(.68,.79,.94)*pow(rim,24.);
+    color = mix(color,vec3(.93,.63,.47),.8*(1.-space)*(1.-smoothstep(.01,.46,ray.y)));
     gl_FragColor = vec4(color,1.);
   }
 `;
@@ -446,6 +456,9 @@ export function buildSkyAndLights(scene, profile, menu = false) {
   noise.minFilter = noise.magFilter = THREE.LinearFilter;
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
   noise.needsUpdate = true;
+  // One local grayscale Natural Earth mask shared by all planets in this sky.
+  const coast = new THREE.TextureLoader().load(new URL('./coast.png', import.meta.url).href);
+  coast.wrapS = THREE.RepeatWrapping;
   const direction = SUNSET_SUN_DIRECTION.clone();
   if (menu) direction.z *= -1;
   const uniforms = { space:{value:0}, cloudDeck:{value:0}, field: { value: noise }, uSunDirection: { value: direction }, uTime: { value: 0 } };
@@ -455,7 +468,7 @@ export function buildSkyAndLights(scene, profile, menu = false) {
     const material = new THREE.ShaderMaterial({
       vertexShader: sky ? SKY_VERTEX : PLANET_VERTEX,
       fragmentShader: sky ? SKY_FRAGMENT : PLANET_FRAGMENT,
-      uniforms: { ...uniforms, seed: { value: seed } },
+      uniforms: { ...uniforms, coast: { value: coast }, seed: { value: seed } },
       side: sky ? THREE.BackSide : THREE.FrontSide,
       depthWrite: false, toneMapped: false,
     });
@@ -502,7 +515,7 @@ export function buildSkyAndLights(scene, profile, menu = false) {
   objects.push(hemisphere, sun, sun.target, rim);
   scene.add(...objects);
   return {
-    planet,
+    planet, sun,
     update(time) {
       uniforms.uTime.value = time;
       debris.rotation.z = .37 + time*.006;
@@ -515,6 +528,7 @@ export function buildSkyAndLights(scene, profile, menu = false) {
       }
       debris.dispose();
       sun.shadow.dispose();
+      coast.dispose();
       noise.dispose();
     },
   };

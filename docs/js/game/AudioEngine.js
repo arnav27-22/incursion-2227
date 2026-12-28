@@ -9,11 +9,12 @@ function clamp01(value) {
 }
 
 export class AudioEngine {
-  constructor({ masterVolume = 0.8, sfxVolume = 0.9, ambienceVolume = 0.7, interfaceVolume = 0.85 } = {}) {
+  constructor({ masterVolume = 0.8, sfxVolume = 0.9, ambienceVolume = 0.7, interfaceVolume = 0.85, ...mix } = {}) {
     this.masterVolume = clamp01(masterVolume);
     this.sfxVolume = clamp01(sfxVolume);
     this.ambienceVolume = clamp01(ambienceVolume);
     this.interfaceVolume = clamp01(interfaceVolume);
+    this.mix = mix;
     this.ctx = null;
     this.master = null;
     this.sfxBus = null;
@@ -59,6 +60,13 @@ export class AudioEngine {
         this.sfxBus = this.ctx.createGain();
         this.sfxBus.gain.value = this.sfxVolume;
         this.sfxBus.connect(this.master);
+        this.voices = 0;
+        this.channels = {};
+        for (const name of ['weapons','character','enemies','aircraft','cinematics','dialogue','music']) {
+          const bus = this.channels[name] = this.ctx.createGain();
+          bus.gain.value = clamp01(this.mix[name + 'Volume'] ?? 1);
+          bus.connect(name === 'music' ? this.master : this.sfxBus);
+        }
         this._buildNoiseBuffer();
         this._buildDroneHum();
         this.ready = true;
@@ -122,7 +130,13 @@ export class AudioEngine {
     this.droneNodes = { oscA, oscB, filter, gain };
   }
 
-  setVolumes({ masterVolume = this.masterVolume, sfxVolume = this.sfxVolume, ambienceVolume = this.ambienceVolume, interfaceVolume = this.interfaceVolume } = {}) {
+  setVolumes({ masterVolume = this.masterVolume, sfxVolume = this.sfxVolume, ambienceVolume = this.ambienceVolume, interfaceVolume = this.interfaceVolume, ...mix } = {}) {
+    Object.assign(this.mix, mix);
+    if (this.channels) {
+      for (const [name, bus] of Object.entries(this.channels)) {
+        bus.gain.setTargetAtTime(clamp01(this.mix[name + 'Volume'] ?? 1), this.ctx.currentTime, .03);
+      }
+    }
     this.masterVolume = clamp01(masterVolume);
     this.sfxVolume = clamp01(sfxVolume);
     this.ambienceVolume = clamp01(ambienceVolume);
@@ -167,6 +181,30 @@ export class AudioEngine {
     }
   }
 
+  _track(node) {
+    this.voices++;
+    node.onended = () => { this.voices--; node.disconnect(); };
+  }
+
+  // Original sparse synth bed. Schedule only the current chord to keep pause responsive.
+  score(dt, chapter, danger) {
+    if (!this.ready || this.paused) return;
+    this.beat = (this.beat || 0) - dt;
+    if (this.beat > 0) return;
+    const urgent = danger || chapter === 8 || chapter === 12;
+    this.beat = urgent ? 1.2 : 3.2;
+    this.bar = ((this.bar || 0) + 1) % 4;
+    const base = [55, 65.41, 49, 41.2][this.bar] * (chapter >= 5 && chapter <= 8 ? 2 : 1);
+    const target = this.channels.music;
+    this._tone({ target, freq:base, attack:.22, duration:this.beat*1.3, volume:.052 });
+    this._tone({ target, freq:base*3.002, attack:.35, duration:this.beat, volume:.017 });
+    if (urgent) this._tone({ target, freq:base*2, endFreq:base, delay:.6, duration:.29, volume:.045 });
+  }
+
+  radioCue() {
+    this._noise({ target:this.channels?.dialogue, duration:.12, volume:.045, freq:2100, endFreq:830 });
+  }
+
   _tone({
     freq = 440,
     endFreq = freq,
@@ -177,7 +215,7 @@ export class AudioEngine {
     attack = 0.006,
     target = null,
   } = {}) {
-    if (!this.ready || !this.ctx || this.ctx.state === 'closed') return;
+    if (!this.ready || !this.ctx || this.ctx.state === 'closed' || this.voices >= 32) return;
     try {
       const ctx = this.ctx;
       const start = ctx.currentTime + delay;
@@ -193,6 +231,7 @@ export class AudioEngine {
       gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
       osc.connect(gain);
       gain.connect(target || this.sfxBus);
+      this._track(osc);
       osc.start(start);
       osc.stop(start + duration + 0.03);
     } catch {
@@ -211,7 +250,7 @@ export class AudioEngine {
     attack = 0.005,
     target = null,
   } = {}) {
-    if (!this.ready || !this.ctx || !this.noiseBuffer || this.ctx.state === 'closed') return;
+    if (!this.ready || !this.ctx || !this.noiseBuffer || this.ctx.state === 'closed' || this.voices >= 32) return;
     try {
       const ctx = this.ctx;
       const start = ctx.currentTime + delay;
@@ -232,6 +271,7 @@ export class AudioEngine {
       source.connect(filter);
       filter.connect(gain);
       gain.connect(target || this.sfxBus);
+      this._track(source);
       source.start(start, Math.random() * 0.4);
       source.stop(start + duration + 0.03);
     } catch {
@@ -241,19 +281,19 @@ export class AudioEngine {
 
   // Distance attenuation and view-relative stereo position at emission time.
   _spatial(source) {
-    if (!this.ready || !this.listener || !source) return this.sfxBus;
+    if (!this.ready || !this.listener || !source) return this.channels?.enemies;
     const dx = source.x - this.listener.x;
     const dz = source.z - this.listener.z;
     const distance = Math.hypot(dx, dz) || 0.001;
     const gain = this.ctx.createGain();
     gain.gain.value = 1 / (1 + distance * 0.048);
     if (!this.ctx.createStereoPanner) {
-      gain.connect(this.sfxBus);
+      gain.connect(this.channels?.enemies);
       return gain;
     }
     const pan = this.ctx.createStereoPanner();
     pan.pan.value = Math.min(1, Math.max(-1, (dx * this.rightX + dz * this.rightZ) / distance));
-    gain.connect(pan).connect(this.sfxBus);
+    gain.connect(pan).connect(this.channels?.enemies);
     return gain;
   }
 
@@ -281,27 +321,27 @@ export class AudioEngine {
     this.stride = 0;
     const paved = Math.abs(player.x) < 28 && player.z > -33 && player.z < 16;
     const pitch = (paved ? 158 : 122) * (0.94 + Math.random() * 0.12);
-    this._tone({ freq: pitch, endFreq: 58, volume: landing ? 0.19 : 0.088, duration: 0.15 });
-    this._noise({ freq: paved ? 1420 : 750, endFreq: 300, volume: 0.125, duration: 0.14 });
-    this._tone({ freq: pitch * 8, endFreq: pitch * 4, type: 'triangle', duration: 0.07, volume: 0.033, delay: 0.028 });
-    this._noise({ freq: 730, endFreq: 1700, volume: 0.036, duration: 0.17, delay: 0.074 });
+    this._tone({ target: this.channels?.character, freq: pitch, endFreq: 58, volume: landing ? 0.19 : 0.088, duration: 0.15 });
+    this._noise({ target: this.channels?.character, freq: paved ? 1420 : 750, endFreq: 300, volume: 0.125, duration: 0.14 });
+    this._tone({ target: this.channels?.character, freq: pitch * 8, endFreq: pitch * 4, type: 'triangle', duration: 0.07, volume: 0.033, delay: 0.028 });
+    this._noise({ target: this.channels?.character, freq: 730, endFreq: 1700, volume: 0.036, duration: 0.17, delay: 0.074 });
   }
 
   // ---- Public sound effects ------------------------------------------------
 
-  playSwitch(){this._noise({freq:1780,endFreq:500,duration:.11,volume:.09});}
-  playArc(){this._tone({type:'sawtooth',freq:840,endFreq:46,duration:.23,volume:.09});}
-  playBeam(){this._tone({type:'triangle',freq:360,endFreq:220,duration:.09,volume:.064});}
-  playOverdrive(){this._tone({freq:52,endFreq:670,duration:.85,volume:.16});}
+  playSwitch(){this._noise({ target: this.channels?.weapons,freq:1780,endFreq:500,duration:.11,volume:.09});}
+  playArc(){this._tone({ target: this.channels?.weapons,type:'sawtooth',freq:840,endFreq:46,duration:.23,volume:.09});}
+  playBeam(){this._tone({ target: this.channels?.weapons,type:'triangle',freq:360,endFreq:220,duration:.09,volume:.064});}
+  playOverdrive(){this._tone({ target: this.channels?.weapons,freq:52,endFreq:670,duration:.85,volume:.16});}
   playTerminal(){
     this._tone({freq:620,endFreq:910,duration:.15,volume:.08});
     this._tone({freq:1190,duration:.11,delay:.16,volume:.06});
   }
   playDoor(){this._noise({duration:1.55,freq:160,endFreq:1400,volume:.19});}
-  playLock(){this._tone({freq:1140,duration:.21,volume:.07});}
+  playLock(){this._tone({ target: this.channels?.aircraft,freq:1140,duration:.21,volume:.07});}
   playIgnition(){
-    this._noise({freq:110,endFreq:1860,duration:2.6,volume:.26});
-    this._tone({type:'triangle',freq:35,endFreq:312,duration:2.9,volume:.14});
+    this._noise({ target: this.channels?.aircraft,freq:110,endFreq:1860,duration:2.6,volume:.26});
+    this._tone({ target: this.channels?.aircraft,type:'triangle',freq:35,endFreq:312,duration:2.9,volume:.14});
   }
   flight(f){
     if(!this.ready||!f.powered||this.paused)return;
@@ -324,11 +364,11 @@ export class AudioEngine {
   }
 
   playRifle() {
-    this._tone({ freq: 970 + Math.random() * 130, endFreq: 190, type: 'triangle', duration: 0.13, volume: 0.15 });
-    this._tone({ freq: 190, endFreq: 67, duration: 0.15, volume: 0.15 });
-    this._noise({ freq: 1840, endFreq: 520, volume: 0.07, duration: 0.26, delay: 0.035 });
-    this._tone({ freq: 2200, endFreq: 520, type: 'square', duration: 0.055, volume: 0.055 });
-    this._noise({ duration: 0.055, volume: 0.1, filterType: 'highpass', freq: 2200, endFreq: 1100 });
+    this._tone({ target: this.channels?.weapons, freq: 970 + Math.random() * 130, endFreq: 190, type: 'triangle', duration: 0.13, volume: 0.15 });
+    this._tone({ target: this.channels?.weapons, freq: 190, endFreq: 67, duration: 0.15, volume: 0.15 });
+    this._noise({ target: this.channels?.weapons, freq: 1840, endFreq: 520, volume: 0.07, duration: 0.26, delay: 0.035 });
+    this._tone({ target: this.channels?.weapons, freq: 2200, endFreq: 520, type: 'square', duration: 0.055, volume: 0.055 });
+    this._noise({ target: this.channels?.weapons, duration: 0.055, volume: 0.1, filterType: 'highpass', freq: 2200, endFreq: 1100 });
   }
 
   playEnemyRifle(source) {
@@ -347,37 +387,37 @@ export class AudioEngine {
   }
 
   playJump() {
-    this._tone({ freq: 190, endFreq: 360, type: 'sine', duration: 0.14, volume: 0.09 });
+    this._tone({ target: this.channels?.character, freq: 190, endFreq: 360, type: 'sine', duration: 0.14, volume: 0.09 });
   }
 
   playDodge() {
-    this._noise({ duration: 0.16, volume: 0.1, filterType: 'bandpass', freq: 500, endFreq: 1600, q: 0.8 });
+    this._noise({ target: this.channels?.character, duration: 0.16, volume: 0.1, filterType: 'bandpass', freq: 500, endFreq: 1600, q: 0.8 });
   }
 
   playShieldOn() {
-    this._tone({ freq: 250, endFreq: 720, type: 'sine', duration: 0.24, volume: 0.11 });
-    this._tone({ freq: 500, endFreq: 1440, type: 'triangle', duration: 0.2, volume: 0.045 });
+    this._tone({ target: this.channels?.character, freq: 250, endFreq: 720, type: 'sine', duration: 0.24, volume: 0.11 });
+    this._tone({ target: this.channels?.character, freq: 500, endFreq: 1440, type: 'triangle', duration: 0.2, volume: 0.045 });
   }
 
   playShieldHit() {
-    this._tone({ freq: 460, endFreq: 160, type: 'triangle', duration: 0.16, volume: 0.14 });
-    this._noise({ duration: 0.09, volume: 0.08, filterType: 'highpass', freq: 1800 });
+    this._tone({ target: this.channels?.character, freq: 460, endFreq: 160, type: 'triangle', duration: 0.16, volume: 0.14 });
+    this._noise({ target: this.channels?.character, duration: 0.09, volume: 0.08, filterType: 'highpass', freq: 1800 });
   }
 
   playShieldBreak() {
-    this._tone({ freq: 340, endFreq: 70, type: 'sawtooth', duration: 0.34, volume: 0.16 });
-    this._noise({ duration: 0.2, volume: 0.12, filterType: 'bandpass', freq: 1600, endFreq: 300, q: 1 });
+    this._tone({ target: this.channels?.character, freq: 340, endFreq: 70, type: 'sawtooth', duration: 0.34, volume: 0.16 });
+    this._noise({ target: this.channels?.character, duration: 0.2, volume: 0.12, filterType: 'bandpass', freq: 1600, endFreq: 300, q: 1 });
   }
 
   playShockwave() {
-    this._tone({ freq: 130, endFreq: 36, type: 'sine', duration: 0.55, volume: 0.32 });
-    this._tone({ freq: 760, endFreq: 1900, type: 'sawtooth', duration: 0.26, volume: 0.06 });
-    this._noise({ duration: 0.5, volume: 0.22, filterType: 'lowpass', freq: 1000, endFreq: 140, q: 0.7 });
+    this._tone({ target: this.channels?.character, freq: 130, endFreq: 36, type: 'sine', duration: 0.55, volume: 0.32 });
+    this._tone({ target: this.channels?.character, freq: 760, endFreq: 1900, type: 'sawtooth', duration: 0.26, volume: 0.06 });
+    this._noise({ target: this.channels?.character, duration: 0.5, volume: 0.22, filterType: 'lowpass', freq: 1000, endFreq: 140, q: 0.7 });
   }
 
   playPlayerHit() {
-    this._tone({ freq: 170, endFreq: 52, type: 'sine', duration: 0.22, volume: 0.3 });
-    this._noise({ duration: 0.11, volume: 0.14, filterType: 'bandpass', freq: 520, endFreq: 180, q: 0.9 });
+    this._tone({ target: this.channels?.character, freq: 170, endFreq: 52, type: 'sine', duration: 0.22, volume: 0.3 });
+    this._noise({ target: this.channels?.character, duration: 0.11, volume: 0.14, filterType: 'bandpass', freq: 520, endFreq: 180, q: 0.9 });
   }
 
   playExplosion(reinforced = false, source) {
@@ -400,26 +440,26 @@ export class AudioEngine {
   }
 
   playWaveStart() {
-    this._tone({ freq: 140, endFreq: 420, type: 'sawtooth', duration: 0.42, volume: 0.1 });
-    this._tone({ freq: 280, endFreq: 840, type: 'triangle', duration: 0.38, volume: 0.055, delay: 0.08 });
+    this._tone({ target: this.channels?.cinematics, freq: 140, endFreq: 420, type: 'sawtooth', duration: 0.42, volume: 0.1 });
+    this._tone({ target: this.channels?.cinematics, freq: 280, endFreq: 840, type: 'triangle', duration: 0.38, volume: 0.055, delay: 0.08 });
   }
 
   playVictory() {
     const notes = [392, 523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, index) => {
-      this._tone({ freq, type: 'triangle', duration: 0.42, volume: 0.13, delay: index * 0.13 });
-      this._tone({ freq: freq / 2, type: 'sine', duration: 0.5, volume: 0.06, delay: index * 0.13 });
+      this._tone({ target: this.channels?.cinematics, freq, type: 'triangle', duration: 0.42, volume: 0.13, delay: index * 0.13 });
+      this._tone({ target: this.channels?.cinematics, freq: freq / 2, type: 'sine', duration: 0.5, volume: 0.06, delay: index * 0.13 });
     });
-    this._tone({ freq: 130.81, type: 'sine', duration: 1.15, volume: 0.09, delay: 0.05, attack: 0.15 });
+    this._tone({ target: this.channels?.cinematics, freq: 130.81, type: 'sine', duration: 1.15, volume: 0.09, delay: 0.05, attack: 0.15 });
   }
 
   playDefeat() {
     const notes = [220, 185, 146.83, 110];
     notes.forEach((freq, index) => {
-      this._tone({ freq, endFreq: freq * 0.94, type: 'sawtooth', duration: 0.46, volume: 0.085, delay: index * 0.2 });
-      this._tone({ freq: freq / 2, type: 'sine', duration: 0.5, volume: 0.1, delay: index * 0.2 });
+      this._tone({ target: this.channels?.cinematics, freq, endFreq: freq * 0.94, type: 'sawtooth', duration: 0.46, volume: 0.085, delay: index * 0.2 });
+      this._tone({ target: this.channels?.cinematics, freq: freq / 2, type: 'sine', duration: 0.5, volume: 0.1, delay: index * 0.2 });
     });
-    this._tone({ freq: 55, type: 'sine', duration: 1.2, volume: 0.16, delay: 0.36, attack: 0.1 });
+    this._tone({ target: this.channels?.cinematics, freq: 55, type: 'sine', duration: 1.2, volume: 0.16, delay: 0.36, attack: 0.1 });
   }
 
   destroy() {
@@ -435,6 +475,7 @@ export class AudioEngine {
     }
     this.wind = this.windGain = this.noiseBuffer = this.listener = null;
     this.ambienceBus = this.interfaceBus = this.master = this.sfxBus = null;
+    this.channels = null;
     this.ctx = null;
     this.ready = false;
     this.droneNodes = null;

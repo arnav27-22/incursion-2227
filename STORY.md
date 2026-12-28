@@ -1,5 +1,11 @@
 # Story
 
+## Phase 3–6 local review
+
+The orbital blockade masks a second Earth. Stabilisation pulses save both planets but open a path for three Temporal Hunters. In future Meridian they counter repeated powers. AEGIS-7 must interrupt NEXUS PRIME and trigger the relay manually to restore the grid. Radio dialogue is text with a synthesized cue. The research programme is fictional.
+
+Earlier milestone notes follow.
+
 > **Status: fiction framework with one implemented mission.** Phase 1 implements the playable *FIRST CONTACT* skirmish in the fictional research district, with brief objective/HUD text and a Mission Intel panel. There are still **no story cinematics, radio dialogue, voice-over or cutscenes**. Everything else here is a working narrative proposal for Phases 2–3.
 
 ## Fictional-content notice

@@ -1,5 +1,11 @@
 # Known Issues
 
+## Phase 3–6 local review
+
+See CONTINUE_HERE.md for open acceptance work. Automated aiming and direct component damage do not establish human playability. Ground frame-time outliers, controller coverage, touch ergonomics and quality-tier comparisons need further testing.
+
+Earlier milestone notes follow.
+
 ## Phase 2B.14 / 2B.15 / Phase 3 review notes (branch `phase-2b-city-flight`)
 
 - **CityRig 2.1 is not loaded or bundled.** The supplied archive contains only Cinema 4D project files (`Octane`, `Redshift`, `Standard` `.c4d`), texture maps and a GFX-HUB `License.txt` that forbids redistribution/sale; there is no browser-loadable mesh. The archive is not in `docs/` and no CityRig geometry or textures were copied. The district expansion (`CityExpansion.js`) is original procedural work inspired by the dense-neon direction. Importing CityRig visually would require the creator to export a licensed FBX/glTF from Cinema 4D and confirm the licence permits web redistribution.

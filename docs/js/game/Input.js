@@ -297,13 +297,18 @@ export class Input {
     return tag === 'input' || tag === 'select' || tag === 'textarea';
   }
 
+  keyFor(code) {
+    if (this.attackLayout !== 'swap') return code;
+    return code === 'KeyE' ? 'KeyQ' : code === 'KeyQ' ? 'KeyE' : code;
+  }
+
   _onKeyDown(event) {
     if (!this.enabled) return;
     // UI handlers (e.g. Escape closing a panel or resuming from pause) mark the
     // event as handled first; never let the same keypress toggle pause again.
     if (event.defaultPrevented) return;
     if (this._isTypingTarget(event.target)) return;
-    const code = event.code;
+    const code = this.keyFor(event.code);
     if (code === 'Escape' || code === 'KeyP') {
       if (!event.repeat) this.onPauseRequest(code === 'Escape' ? 'escape' : 'pause-key');
       event.preventDefault();
@@ -322,7 +327,7 @@ export class Input {
   }
 
   _onKeyUp(event) {
-    this.keys.delete(event.code);
+    this.keys.delete(this.keyFor(event.code));
   }
 
   _onBlur() {
@@ -517,12 +522,38 @@ export class Input {
   // ---- Polling API ----------------------------------------------------------
 
   /** Returns normalized camera-relative movement intent. */
+  pollPad(dt) {
+    let pad;
+    // An embedded preview may block Gamepad via Permissions Policy.
+    try { pad = this.win.navigator.getGamepads?.()?.[0]; } catch { /* keyboard stays active */ }
+    const active = pad?.mapping === 'standard';
+    const axis = i => {
+      const v = active ? pad.axes[i] || 0 : 0;
+      return Math.sign(v) * Math.max(0, Math.abs(v) - .16) / .84;
+    };
+    this.padX = axis(0);
+    this.padY = axis(1);
+    this.lookDX += axis(2) * 720 * dt;
+    this.lookDY += axis(3) * 720 * dt;
+    const held = i => active && pad.buttons[i]?.pressed;
+    this.padFire = held(7);
+    this.padShield = held(4);
+    this.padAim = held(6);
+    const bits = (held(0)?1:0) | (held(1)?2:0) | (held(5)?4:0) | (held(2)?8:0);
+    const pressed = bits & ~this.padBits;
+    this.padBits = bits;
+    if (pressed & 1) this.jumpQueued = true;
+    if (pressed & 2) this.dodgeQueued = true;
+    if (pressed & 4) this.shockQueued = true;
+    if (pressed & 8) this.actions.add('KeyT');
+  }
+
   getMove() {
     const k = this.keys;
     const kbForward = ((k.has('KeyW') || k.has('ArrowUp')) ? 1 : 0) - ((k.has('KeyS') || k.has('ArrowDown')) ? 1 : 0);
     const kbStrafe = ((k.has('KeyD') || k.has('ArrowRight')) ? 1 : 0) - ((k.has('KeyA') || k.has('ArrowLeft')) ? 1 : 0);
-    let forward = kbForward - this.joyY;
-    let strafe = kbStrafe + this.joyX;
+    let forward = kbForward - this.joyY - (this.padY || 0);
+    let strafe = kbStrafe + this.joyX + (this.padX || 0);
     forward = Math.max(-1, Math.min(1, forward));
     strafe = Math.max(-1, Math.min(1, strafe));
     const length = Math.hypot(forward, strafe);
@@ -540,7 +571,7 @@ export class Input {
 
   consumeLook() {
     const dx = this.lookDX;
-    const dy = this.lookDY;
+    const dy = this.invertY ? -this.lookDY : this.lookDY;
     this.lookDX = 0;
     this.lookDY = 0;
     return { dx, dy };
@@ -563,15 +594,15 @@ export class Input {
   }
 
   get fireHeld() {
-    return this.mouseFire || this.touchFire;
+    return !!this.padFire || this.mouseFire || this.touchFire;
   }
 
   get aimHeld() {
-    return this.mouseAim && !this.touchMode;
+    return !!this.padAim || this.mouseAim && !this.touchMode;
   }
 
   get shieldHeld() {
-    return this.keys.has('KeyE') || this.touchShield;
+    return !!this.padShield || this.keys.has('KeyE') || this.touchShield;
   }
 
   hasPendingPresses() {

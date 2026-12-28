@@ -16,6 +16,9 @@ export class CampaignUI {
     this.title=doc.querySelector('.hud-objective .hud-kicker');
     this.weapon=doc.querySelector('.weapon-name');
     this.ability=doc.querySelector('.ability-name');
+    this.hud=get('hud');
+    this.touchShock=get('btn-shockwave');
+    this.jumpButton=get('btn-jump');
     this.power=get('power-status');this.boss=get('boss-status');this.wheel=get('weapon-wheel');
     this.strip=get('flight-strip');this.target=get('air-target');this.horizon=get('attitude');
     this.pad=get('command-pad');
@@ -37,7 +40,7 @@ export class CampaignUI {
   refresh(state){
     this.chapters.forEach((b,i)=>{
       b.disabled=i>state.unlocked;
-      b.textContent='0'+(i+1)+'   '+CHAPTERS[i]+(b.disabled?'   / LOCKED':state.scores[i]?'   / '+state.scores[i]:'');
+      b.textContent=String(i+1).padStart(2,'0')+'   '+CHAPTERS[i]+(b.disabled?'   / LOCKED':state.scores[i]?'   / '+state.scores[i]:'');
     });
   }
   inspection(air,avatar='aegis'){
@@ -54,34 +57,57 @@ export class CampaignUI {
   }
   update(hud){
     const f=hud.flight;
+    const kind=hud.kind||(f?(hud.chapter===5?'orbital':'flight'):'ground');
+    this.hud.dataset.kind=kind;
     if(this.current!==hud.chapter){
       this.current=hud.chapter;
-      this.title.textContent='0'+(hud.chapter+1)+' / '+CHAPTERS[hud.chapter];
+      this.title.textContent=String(hud.chapter+1).padStart(2,'0')+' / '+CHAPTERS[hud.chapter];
       this.pad.replaceChildren();
-      const commands=f?[['KeyT','Start'],['KeyB','Boost'],['KeyW','Thr +'],['KeyS','Brake'],['KeyH','Auto']]:
+      const commands=kind==='flight'?[['KeyT','Start'],['KeyW','Thr +'],['KeyS','Brake'],['KeyB','Boost'],['KeyH','Auto'],['KeyZ','View']]:
+        kind==='orbital'?[['KeyT','Start'],['KeyW','Thr +'],['KeyS','Brake'],['KeyB','Boost'],['KeyH','Auto'],['KeyZ','View']]:
+        kind==='space'?[['Digit1','Pulse'],['Digit2','Rail'],['Digit3','Arc'],['KeyQ','Missile'],['KeyZ','View'],['KeyH','Mode'],['KeyW','Thrust'],['KeyS','Reverse'],['KeyG','Impulse']]:
+        kind==='stabilise'?[['KeyG','Reverse'],['KeyV','Dilate'],['KeyE','Shield'],['KeyW','Thr +'],['KeyS','Brake'],['KeyH','Auto'],['KeyZ','View']]:
         [['KeyT','Use'],['Tab','Arms'],['KeyF','Dash'],['KeyC','Low'],['KeyB','Boost'],['KeyG','Field'],['KeyV','Drive']];
       for(const [key,label] of commands)this.command(this.pad,key,label);
-      this.ability.textContent=f?'Guided':'Shockwave';
-      this.doc.querySelector('#btn-shockwave .touch-btn-label').textContent=f?'Missile':'Shock';
-      this.doc.querySelector('#btn-jump .touch-btn-label').textContent=f?'View':'Jump';
-      this.doc.querySelector('#btn-jump .touch-btn-sub').textContent=f?'Z':'Space';
-      this.doc.querySelector('#hud').classList.toggle('airborne',!!f);
+      this.ability.textContent=kind==='space'?'Missile':kind==='stabilise'?'Stabiliser':f?'Guided':'Shockwave';
+      if(this.touchShock){
+        this.touchShock.querySelector('.touch-btn-label').textContent=f?'Missile':'Shock';
+        this.touchShock.hidden=kind==='stabilise';
+      }
+      this.jumpButton.querySelector('.touch-btn-label').textContent=f?'View':'Jump';
+      this.jumpButton.querySelector('.touch-btn-sub').textContent=f?'Z':'Space';
+      this.hud.classList.toggle('airborne',!!f);
     }
     if(this.weapon.textContent!==hud.weapon)this.weapon.textContent=hud.weapon;
     this.boss.hidden=!hud.boss;
-    if(hud.boss)this.boss.textContent='ATLAS-9  /  '+PHASE_NAMES[hud.boss.phase]+'  '+hud.boss.remaining+' / 390';
+    this.hud.classList.toggle('boss-active',!!hud.boss);
+    if(hud.boss){
+      const b=hud.boss;
+      const phase=b.phaseName||PHASE_NAMES[b.phase]||'';
+      const max=b.total||b.maxHp||0;
+      this.boss.textContent=(b.name||'BOSS')+'  /  '+phase+'  '+Math.ceil(b.remaining)+' / '+max;
+    }
     this.wheel.hidden=!hud.wheel;
     this.strip.hidden=this.horizon.hidden=!f;
     this.target.hidden=!hud.target;
     if(f){
       this.strip.textContent=Math.round(f.speed)+' M/S  ·  '+Math.round(f.altitude)+' M  ·  '+Math.round(f.throttle*100)+'% THR  ·  '+(f.auto?'AUTO':'MAN');
       this.horizon.style.transform='translate(-50%,-50%) rotate('+f.bank+'rad)';
-      this.power.textContent=hud.warning?'INCOMING · BANK OR SHIELD':hud.target?'INT / '+Math.round(hud.range)+' m · LOCK '+Math.floor(100*hud.lock)+'%':f.boost?'BOOST':'X1 / '+Math.round(f.ignition/3*100)+'% RPM';
+      if(kind==='stabilise'&&hud.stabilise){
+        const st=hud.stabilise;
+        this.power.textContent=st.outcome
+          ? (st.outcome==='collapse'?'RIFT STABILISATION COLLAPSED':st.outcome==='stabilised'?'RIFT STABILISED':'HULL LOST')
+          : hud.warning?'RIFT SURGE · HOLD E SHIELD'
+          : 'RIFT '+Math.max(0,st.timeLeft).toFixed(1)+'s · ANCHORS '+st.anchors+'/'+st.total+(' · '+st.task);
+      }else{
+        this.power.textContent=hud.warning?'INCOMING · BANK OR SHIELD':hud.target?(hud.kind==='space'?'TGT / ':'INT / ')+Math.round(hud.range)+' m · LOCK '+Math.floor(100*hud.lock)+'%':f.boost?'BOOST':'X1 / '+Math.round(f.ignition/3*100)+'% RPM';
+      }
       if(hud.target){
         this.target.style.left=(hud.target.x+1)*50+'%';
         this.target.style.top=(1-hud.target.y)*50+'%';
-        this.target.classList.toggle('locked',hud.lock===1);
+        this.target.classList.toggle('locked',hud.lock===1||(kind==='stabilise'&&Boolean(hud.stabilise?.aligned)));
       }
-    }else this.power.textContent='G FIELD '+(hud.field?Math.ceil(hud.field)+'s':'READY')+'   /   V DRIVE '+(hud.drive?Math.ceil(hud.drive)+'s':hud.meter+'%');
+    }else if(hud.counter?.left) this.power.textContent=hud.counter.jam+' JAMMED · '+Math.ceil(hud.counter.left)+'s';
+    else this.power.textContent='G FIELD '+(hud.field?Math.ceil(hud.field)+'s':'READY')+'   /   V DRIVE '+(hud.drive?Math.ceil(hud.drive)+'s':hud.meter+'%');
   }
 }

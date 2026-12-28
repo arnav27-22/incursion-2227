@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 3–6 local review
+
+Recovered the campaign expansion. Added coastline shading, ship controls and boss components, carrier cores and two planetary outcomes, Temporal Hunters, saved boss phases, re-entry and a final orbital shot. Added controller input, contrast, vignette suppression, aim inversion and adaptive procedural audio. Codex assisted under Arnav Pagare’s direction.
+
+Earlier milestone notes follow.
+
 All notable changes to INCURSION 2227 are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning for its own milestones. Nothing has been submitted to the Astra 6.3 Game Builders Challenge.

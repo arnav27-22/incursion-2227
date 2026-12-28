@@ -1,5 +1,11 @@
 # Dependency Plan
 
+## Phase 3–6 local review
+
+No dependency changes in the campaign recovery pass. Natural Earth is local data. The browser already provides Web Audio and Gamepad APIs.
+
+Earlier milestone notes follow.
+
 **Research date:** 2026-12-27. **Policy:** keep the runtime tiny and browser-native; add nothing until a concrete need, licence check and low-end impact review justify it.
 
 All figures below come from GitHub REST metadata, release metadata, README inspection and npm registry metadata on 2026-12-27 unless marked otherwise. Star counts and release tags are point-in-time facts and will drift. "Unpacked size" is npm registry metadata (approximate install size before deduplication), not a browser bundle measurement. None of the research-only projects are installed, executed or vendored.

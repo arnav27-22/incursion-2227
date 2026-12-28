@@ -1,5 +1,11 @@
 # Roadmap
 
+## Phase 3–6 local review
+
+Phase 3–6 implementation is approved. The branch has a thirteen-chapter path using the existing chapter names and save IDs. Follow CONTINUE_HERE.md for remaining scope and release gates.
+
+Earlier milestone notes follow.
+
 ## Phase 3 · orbital combat chapter (implemented on local review branch)
 
 **Branch `phase-2b-city-flight` — local review only, not promoted to `main`, not submitted.** On top of Phase 2B (city, enemy roster, weapons, boss and atmospheric flight), the branch now includes chapter 6 **ORBITAL INTERCEPT** (`OrbitalRules.js`, `OrbitalSession.js`), the optional CC BY 4.0 Security Cyborg glTF avatar with vendored Three.js addons, and a procedural city-density pass (`CityExpansion.js`). The campaign is playable end to end across six chapters: FIRST CONTACT → BLACKOUT → FALLEN DISTRICT → LAST LAUNCH → BREAKING ATMOSPHERE → ORBITAL INTERCEPT. Remaining out of scope: planetary collision, free-flight/sandbox orbital mode, additional orbital missions, story cinematics, a final AEGIS-7 GLB, real-device/visible-GPU performance sign-off and competition submission (creator-owned).

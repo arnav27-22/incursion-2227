@@ -23,10 +23,14 @@ function unit(label,maxHp,speed,preferredRange,attackDamage,attackCooldown,teleg
 }
 export const DRONE_SPECS = Object.freeze({
   atlas:unit('ATLAS-9',390,1.8,22,20,2.2,1.25,900),
+  nexus:unit('NEXUS PRIME',740,1.6,24,26,2.1,1.2,1600),
   scout:unit('Scout',38,7,12,7,2,.7,75),
   sentinel:unit('Sentinel',94,3.4,16,14,2,.9,145),
+  temporal:unit('Temporal Hunter',155,6.8,5,16,1.8,.8,320),
   hunter:unit('Hunter',62,6.2,4,15,2,.78,125),
   titan:unit('Titan',245,2.3,14,22,2.8,1.15,380),
+  reaver:unit('Reaver',140,6.6,9,16,1.7,.72,240),
+  bulwark:unit('Bulwark',320,2.0,15,24,2.6,1.1,460),
   basic: Object.freeze({
     label: 'Incursion Drone',
     maxHp: 60,
@@ -56,18 +60,24 @@ export const DRONE_SPECS = Object.freeze({
 });
 
 export class DroneBrain {
-  constructor({ type = 'basic', id = 'drone', repositionDir = 1 } = {}) {
+  constructor({ type = 'basic', id = 'drone', repositionDir = 1, hpScale = 1 } = {}) {
     if (!DRONE_SPECS[type]) throw new Error(`Unknown drone type: ${type}`);
     this.type = type;
     this.id = id;
     this.spec = DRONE_SPECS[type];
+    // Difficulty scaling only changes enemy hull; boss pools scale in Guardian.
+    this.hpScale = Math.max(0.25, Number(hpScale) || 1);
     this.repositionDir = repositionDir >= 0 ? 1 : -1;
     this.processedHits = new Set();
     this.reset();
   }
 
+  get maxHp() {
+    return this.spec.maxHp === undefined ? 1 : Math.max(1, Math.round(this.spec.maxHp * this.hpScale));
+  }
+
   reset() {
-    this.hp = this.spec.maxHp;
+    this.hp = this.maxHp;
     this.state = 'patrol';
     this.stateTime = 0;
     this.attackCooldown = this.spec.attackCooldown * 0.45;

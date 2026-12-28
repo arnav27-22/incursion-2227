@@ -1,5 +1,11 @@
 # INCURSION 2227
 
+## Phase 3–6 local review
+
+The review branch now includes thirteen chapters through NEXUS PRIME. See [mission guide](MISSION_DESIGN.md) for controls and [progress](MASTER_PROGRESS.md) for verification. The public release remains separate.
+
+Earlier milestone notes follow.
+
 **A cinematic third-person 3D sci-fi action game for the browser — planetary incursion, orbital combat and future Earth.**
 
 Created by **Arnav Pagare** for the **Astra 6.3 Game Builders Challenge**.

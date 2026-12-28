@@ -1209,3 +1209,79 @@
     transform: translate(-50%, 0);
   }
 }
+
+/* Phase 6 — radio captions and HUD scale. */
+.radio-captions {
+  position: absolute;
+  bottom: clamp(7.8rem, 25vh, 12rem);
+  left: 50%;
+  z-index: 4;
+  width: min(88vw, 42rem);
+  padding: 0.48rem 0.95rem 0.54rem;
+  border-left: 2px solid var(--cyan);
+  background: rgba(3, 10, 22, 0.84);
+  color: var(--ivory);
+  font-family: var(--font-body);
+  font-size: clamp(0.82rem, 1.3vw, 0.98rem);
+  line-height: 1.35;
+  pointer-events: none;
+  transform: translateX(-50%) scale(var(--hud-scale, 1));
+  transform-origin: center bottom;
+}
+
+.radio-captions-who {
+  display: block;
+  margin-bottom: 0.12rem;
+  color: var(--cyan-soft);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.radio-captions-text {
+  display: block;
+}
+
+.hud-objective {
+  transform: scale(var(--hud-scale, 1));
+  transform-origin: top left;
+}
+
+.hud-status {
+  transform: scale(var(--hud-scale, 1));
+  transform-origin: top right;
+}
+
+.hud-vitals {
+  transform: scale(var(--hud-scale, 1));
+  transform-origin: bottom left;
+}
+
+.hud-weapon {
+  transform: scale(var(--hud-scale, 1));
+  transform-origin: bottom right;
+}
+
+#hud #boss-status,
+#hud #power-status,
+#hud #flight-strip {
+  transform: translateX(-50%) scale(var(--hud-scale, 1));
+  transform-origin: center bottom;
+}
+
+#hud #boss-status {
+  transform-origin: center top;
+}
+
+.high-contrast .hud { color: white; text-shadow: 0 1px 3px black, 0 -1px 3px black; }
+.high-contrast .hud :is(.hud-kicker,.hud-label,.hud-value,.radio-captions, .hud-objective, .hud-vitals, .hud-weapon) {
+  color: white; background: #050c19; border-color: white;
+}
+.reduce-flashes .hud-vignette { display: none; }
+.reduce-flashes .hud * { animation: none !important; }
+
+.hud :is(.hud-vitals,.hud-weapon) {
+  background: linear-gradient(0deg,rgba(4,12,24,.78),rgba(4,12,24,.4) 78%,transparent);
+  text-shadow: 0 1px 3px #000;
+}

@@ -1,5 +1,11 @@
 # Deployment
 
+## Phase 3–6 local review
+
+The live site returned HTTP 200. The anonymous Pages settings request returned 404, so branch configuration was not independently confirmed. Vite still uses docs and a relative base. Keep main and the workflow unchanged until review.
+
+Earlier milestone notes follow.
+
 ## 1. Publishing model
 
 - **Repository:** <https://github.com/arnav27-22/incursion-2227> (public)

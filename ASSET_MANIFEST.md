@@ -15,3 +15,7 @@ All listed assets are original run-time constructions for Arnav Pagare’s INCUR
 | Mission audio | Arnav Pagare project | UNLICENSED | [docs/js/game/AudioEngine.js](https://github.com/arnav27-22/incursion-2227/blob/phase-2a-realism/docs/js/game/AudioEngine.js) | 16650 | 0 | Web Audio synthesis |
 
 The private reference is excluded. The existing Three.js distribution and notices are documented in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+## Planet coastlines
+
+Made with [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). Public domain [1:110m land polygons](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson) rasterized to docs/js/game/coast.png at 1024 × 512. Lighting, clouds and city lights are procedural.

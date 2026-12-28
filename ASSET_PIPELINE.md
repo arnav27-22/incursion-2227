@@ -1,5 +1,11 @@
 # Asset Pipeline
 
+## Phase 3–6 local review
+
+The local Natural Earth mask uses longitude and latitude in a 1024 × 512 grayscale raster. See ASSET_MANIFEST.md for the data attribution. No runtime download or external renderer is needed.
+
+Earlier milestone notes follow.
+
 ## 0.3.0 procedural assets
 
 See [asset inventory](ASSET_MANIFEST.md). The suit, weapon, drones, district, planets, reflection environment and audio are generated locally. No imported GLB or downloaded texture is required. The private reference remains outside the deployed tree.

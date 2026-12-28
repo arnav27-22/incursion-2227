@@ -1,5 +1,6 @@
 import { CampaignUI } from './CampaignUI.js';
-import { CHAPTERS } from '../game/Campaign.js';
+import { CHAPTERS, LIMITS } from '../game/Campaign.js';
+import { RADIO_LINES, RADIO_SPEAKERS } from '../game/Radio.js';
 /**
  * INCURSION 2227 — DOM controller for menus, HUD, overlays and panels.
  * All markup lookups and event bindings live here; App owns game state and
@@ -19,10 +20,21 @@ const DEFAULT_COPY = Object.freeze({
 
 const PANELS = Object.freeze({
   missions:{title:'Mission select',kicker:'Campaign archive'},
+  story: { kicker: 'Campaign archive', title: 'Story Archive' },
   settings: { kicker: 'System', title: 'Settings' },
   controls: { kicker: 'Field manual', title: 'Controls' },
   intel: { kicker: 'Mission dossier', title: 'Mission Intel' },
   credits: { kicker: 'Project record', title: 'Credits' },
+});
+
+const VICTORY_SUBTITLES = Object.freeze({
+  0: 'All hostile drones neutralised. Meridian HQ holds.',
+  1: 'The district grid is back online. The transit line leads to Fallen District.',
+  2: 'The Titan is down and the service unit is clear. The launch base is open.',
+  3: 'ATLAS-9 is destroyed. STRATOS-X1 is ready to launch.',
+  9: 'AEGIS-7 is home — in a rebuilt Meridian with newer machines.',
+  10: 'The Neon Citadel falls. NEXUS PRIME is retreating to its core.',
+  11: 'Ghost Protocol is cut. The citadel core is open.',
 });
 
 const PAUSE_COPY = Object.freeze({
@@ -81,6 +93,11 @@ export class PreviewUI {
     this.settingShake = doc.getElementById('setting-shake');
     this.settingReducedMotion = doc.getElementById('setting-reduced-motion');
     this.settingAimAssist = doc.getElementById('setting-aim-assist');
+    this.invertY = doc.getElementById('setting-invertY');
+    this.highContrast = doc.getElementById('setting-highContrast');
+    this.reduceFlashes = doc.getElementById('setting-reduceFlashes');
+    this.settingCaptions = doc.getElementById('setting-captions');
+    this.settingSuit = doc.getElementById('setting-suit');
     this.outMaster = doc.getElementById('setting-master-value');
     this.outSfx = doc.getElementById('setting-sfx-value');
     this.outSensitivity = doc.getElementById('setting-sensitivity-value');
@@ -96,6 +113,10 @@ export class PreviewUI {
     this.bannerKicker = doc.getElementById('wave-banner-kicker');
     this.bannerTitle = doc.getElementById('wave-banner-title');
     this.bannerCopy = doc.getElementById('wave-banner-copy');
+    this.radioCaptions = doc.getElementById('radio-captions');
+    this.radioWho = doc.getElementById('radio-captions-who');
+    this.radioText = doc.getElementById('radio-captions-text');
+    this.storyList = doc.getElementById('story-list');
     this.crosshair = doc.getElementById('crosshair');
     this.damageIndicators = doc.getElementById('damage-indicators');
     this.damageArrows = new Map();
@@ -108,6 +129,8 @@ export class PreviewUI {
     this.vitalShield = doc.getElementById('vital-shield');
     this.vitalEnergy = doc.getElementById('vital-energy');
     this.hudHealthValue = doc.getElementById('hud-health-value');
+    this.vitalHealthLabel = doc.getElementById('vital-health-label');
+    this.hudHostilesLabel = doc.getElementById('hud-hostiles-label');
     this.hudHealthFill = doc.getElementById('hud-health-fill');
     this.hudShieldValue = doc.getElementById('hud-shield-value');
     this.hudShieldFill = doc.getElementById('hud-shield-fill');
@@ -138,6 +161,7 @@ export class PreviewUI {
     this.resultTime = doc.getElementById('result-time');
     this.resultEnemies = doc.getElementById('result-enemies');
     this.resultEnemiesLabel = doc.getElementById('result-enemies-label');
+    this.resultHealthLabel = doc.getElementById('result-health-label');
     this.resultHealth = doc.getElementById('result-health');
     this.resultScore = doc.getElementById('result-score');
     this.resultBreakdown = doc.getElementById('result-breakdown');
@@ -165,6 +189,9 @@ export class PreviewUI {
     this._toastTimer = 0;
     this._loaderTimer = 0;
     this._bannerTimer = 0;
+    this._captionTimer = 0;
+    this._captionsEnabled = true;
+    this.hudScale = 1;
     this.screen = 'boot';
     this.activePanel = null;
     this._modalOpener = null;
@@ -281,6 +308,11 @@ export class PreviewUI {
     toggle(this.settingShake, 'cameraShake');
     toggle(this.settingReducedMotion, 'reducedMotion');
     toggle(this.settingAimAssist, 'touchAimAssist');
+    toggle(this.invertY, 'invertY');
+    toggle(this.highContrast, 'highContrast');
+    toggle(this.reduceFlashes, 'reduceFlashes');
+    toggle(this.settingCaptions, 'captions');
+    this._renderStory();
     this.btnFullscreen?.addEventListener('click', () => {
       this._sound('ui');
       this.h.onFullscreen?.();
@@ -473,7 +505,10 @@ export class PreviewUI {
     if (this.results) this.results.hidden = screen !== 'result';
     if (this.characterPanel) this.characterPanel.hidden = screen !== 'character';
     if (screen !== 'menu' && screen !== 'paused') this.closeModal({ restoreFocus: false });
-    if (screen !== 'playing') this.hideBanner();
+    if (screen !== 'playing') {
+      this.hideBanner();
+      this.hideCaption();
+    }
     if (screen === 'menu') this.hideBanner();
     if (screen === 'playing') this.blurActive();
   }
@@ -489,6 +524,68 @@ export class PreviewUI {
 
   setPointerLocked(locked) {
     this.pointerLocked = Boolean(locked);
+  }
+
+  // ---- Accessibility (Phase 6): HUD scale, radio captions, story archive ----
+
+  setHudScale(scale) {
+    const value = Math.max(0.85, Math.min(1.25, Number(scale) || 1));
+    this.hudScale = value;
+    this.app?.style.setProperty('--hud-scale', value.toFixed(2));
+  }
+
+  setCaptions(enabled) {
+    this._captionsEnabled = Boolean(enabled);
+    if (!this._captionsEnabled) this.hideCaption();
+  }
+
+  showCaption(line) {
+    if (!line || !this._captionsEnabled || !this.radioCaptions) return;
+    const who = typeof line === 'string' ? '' : String(line.who || '');
+    const text = typeof line === 'string' ? line : String(line.text || '');
+    if (!text) return;
+    window.clearTimeout(this._captionTimer);
+    this._setText(this.radioWho, who);
+    this._setText(this.radioText, text);
+    if (this.radioWho) this.radioWho.hidden = !who;
+    this._setHidden(this.radioCaptions, false);
+    this._captionTimer = window.setTimeout(() => {
+      this.hideCaption();
+    }, 4600);
+  }
+
+  hideCaption() {
+    window.clearTimeout(this._captionTimer);
+    this._setHidden(this.radioCaptions, true);
+  }
+
+  _renderStory() {
+    if (!this.storyList) return;
+    const entries = [];
+    CHAPTERS.forEach((name, chapter) => {
+      const lines = RADIO_LINES[chapter] || [];
+      if (!lines.length) return;
+      const article = this.doc.createElement('article');
+      article.className = 'story-entry';
+      const title = this.doc.createElement('h3');
+      title.textContent = `${String(chapter + 1).padStart(2, '0')} · ${name}`;
+      article.append(title);
+      for (const line of lines) {
+        const p = this.doc.createElement('p');
+        const who = this.doc.createElement('span');
+        who.className = 'story-who';
+        who.textContent = `${RADIO_SPEAKERS[line.who] || line.who}: `;
+        p.append(who, this.doc.createTextNode(line.text));
+        article.append(p);
+      }
+      entries.push(article);
+    });
+    this.storyList.replaceChildren(...entries);
+  }
+
+  setSuitUnlocked(unlocked) {
+    const option = this.settingSuit?.querySelector('option[value="mk2"]');
+    if (option) option.disabled = !unlocked;
   }
 
   blurActive() {
@@ -574,10 +671,23 @@ export class PreviewUI {
     if (!settings) return;
     for (const control of this.extraSettings) {
       const key = control.dataset.setting;
+      if (control.type === 'checkbox') {
+        control.checked = Boolean(settings[key]);
+        continue;
+      }
       control.value = String(settings[key]);
       const output = this.doc.getElementById('value-' + key);
-      if (output) output.textContent = key === 'fov' ? settings[key] + '°' : Math.round(settings[key] * 100) + '%';
+      if (output) {
+        output.textContent =
+          key === 'fov'
+            ? `${settings[key]}°`
+            : `${Math.round(Number(settings[key]) * 100)}%`;
+      }
     }
+    this.invertY.checked = settings.invertY;
+    this.highContrast.checked = settings.highContrast;
+    this.reduceFlashes.checked = settings.reduceFlashes;
+    if (this.settingCaptions) this.settingCaptions.checked = Boolean(settings.captions);
     if (this.settingQuality) this.settingQuality.value = settings.quality;
     if (this.settingMaster) this.settingMaster.value = String(settings.masterVolume);
     if (this.outMaster) this.outMaster.textContent = `${Math.round(settings.masterVolume * 100)}%`;
@@ -681,20 +791,42 @@ export class PreviewUI {
     this._setText(this.hudWave, hud.waveLabel);
     this._setText(this.hudEnemies, hud.intermission ? 0 : hud.enemiesRemaining);
     this._setText(this.hudTime, formatMissionTime(hud.elapsed));
+    const hudKind = hud.kind || (hud.flight ? (hud.chapter === 5 ? 'orbital' : 'flight') : 'ground');
+    this._setText(
+      this.hudHostilesLabel,
+      hudKind === 'stabilise' ? 'Anchors' : hudKind === 'orbital' || hudKind === 'space' ? 'Targets' : 'Hostiles',
+    );
+    this._setText(this.vitalHealthLabel, hudKind === 'ground' ? 'Health' : 'Hull');
 
     const cooldown = Math.max(0, Number(hud.shockwaveCooldown) || 0);
     const cooldownMax = Math.max(0.1, Number(hud.shockwaveCooldownMax) || 1);
     const cooling = cooldown > 0.04;
     const abilityReady = Boolean(hud.shockwaveReady);
-    this._setText(
-      this.hudAbilityCd,
-      cooling ? `${cooldown.toFixed(1)}s` : abilityReady ? 'Ready' : hud.flight?'Acquire':'Low energy',
-    );
-    const abilityPct = cooling ? Math.max(0, Math.min(1, 1 - cooldown / cooldownMax)) * 100 : 100;
-    this._setStyle(this.hudAbilityFill, 'width', `${abilityPct.toFixed(1)}%`);
-    this._setClass(this.ability, 'is-ready', abilityReady);
-    this._setClass(this.ability, 'is-cooling', cooling);
-    this._setClass(this.ability, 'is-drained', !cooling && !abilityReady);
+    const stabilise = hud.kind === 'stabilise' && hud.stabilise ? hud.stabilise : null;
+    if (stabilise) {
+      const failed = Boolean(stabilise.outcome);
+      this._setText(
+        this.hudAbilityCd,
+        failed
+          ? stabilise.outcome === 'collapse' ? 'Collapsed' : 'Lost'
+          : `${Math.max(0, stabilise.timeLeft).toFixed(1)}s`,
+      );
+      const progress = Math.max(0, Math.min(1, stabilise.progress));
+      this._setStyle(this.hudAbilityFill, 'width', `${(progress * 100).toFixed(1)}%`);
+      this._setClass(this.ability, 'is-ready', Boolean(stabilise.aligned) && !failed);
+      this._setClass(this.ability, 'is-cooling', false);
+      this._setClass(this.ability, 'is-drained', failed);
+    } else {
+      this._setText(
+        this.hudAbilityCd,
+        cooling ? `${cooldown.toFixed(1)}s` : abilityReady ? 'Ready' : hud.flight?'Acquire':'Low energy',
+      );
+      const abilityPct = cooling ? Math.max(0, Math.min(1, 1 - cooldown / cooldownMax)) * 100 : 100;
+      this._setStyle(this.hudAbilityFill, 'width', `${abilityPct.toFixed(1)}%`);
+      this._setClass(this.ability, 'is-ready', abilityReady);
+      this._setClass(this.ability, 'is-cooling', cooling);
+      this._setClass(this.ability, 'is-drained', !cooling && !abilityReady);
+    }
 
     // Crosshair + hit confirmation.
     this._setClass(this.crosshair, 'is-target', Boolean(hud.crosshairTarget));
@@ -722,19 +854,28 @@ export class PreviewUI {
     this._setClass(this.touchShieldButton, 'is-active', Boolean(hud.shieldActive));
     this._setText(
       this.touchShockCd,
-      cooling ? `${cooldown.toFixed(1)}s` : abilityReady ? 'Ready' : hud.flight?'Acquire':'No energy',
+      stabilise
+        ? `${Math.max(0, stabilise.timeLeft).toFixed(1)}s`
+        : cooling ? `${cooldown.toFixed(1)}s` : abilityReady ? 'Ready' : hud.flight?'Acquire':'No energy',
     );
     this._setText(this.touchShieldState, hud.shieldActive ? 'Active' : hud.shield > 0.5 ? 'Hold' : 'Depleted');
 
     // Pointer-lock hint: only while actually playing with a mouse.
     const showHint = this.screen === 'playing' && !hud.pointerLocked && !hud.touchMode;
     this._setHidden(this.pointerHint, !showHint);
-    this._setText(
-      this.hudTip,
-      hud.flight ? 'Z camera · H auto · Shift boost · Q missile' : hud.touchMode
-        ? 'Left stick move · right drag look · FIRE / SHIELD / JUMP / SHOCK'
-        : 'LMB fire · RMB aim · E shield · Space jump · F dodge · Q shockwave',
-    );
+    let tip;
+    if (hud.kind === 'space') {
+      tip = '1/2/3 guns · LMB fire · Q missile (full lock) · E shield · Shift/B quantum drive · Z view';
+    } else if (hud.kind === 'stabilise') {
+      tip = 'LMB hold fire on anchor · E shield · Shift/B quantum drive · Z view';
+    } else if (hud.flight) {
+      tip = 'Z camera · H auto · Shift boost · Q missile';
+    } else if (hud.touchMode) {
+      tip = 'Left stick move · right drag look · FIRE / SHIELD / JUMP / SHOCK';
+    } else {
+      tip = 'LMB fire · RMB aim · E shield · Space jump · F dodge · Q shockwave';
+    }
+    this._setText(this.hudTip, tip);
   }
 
   showBanner({ kicker = '', title = '', copy = '', tone = 'wave', duration = 2600 } = {}) {
@@ -773,52 +914,97 @@ export class PreviewUI {
 
   showResult(result, meta = {}) {
     const victory = result.outcome === 'victory';
-    const total = meta.totalEnemies || totalEnemiesInWaves(MISSION_WAVES);
+    const chapter = Number.isInteger(meta.chapter) && CHAPTERS[meta.chapter] ? meta.chapter : 0;
+    const kind = meta.kind || (chapter === 4 ? 'flight' : chapter === 5 ? 'orbital' : chapter === 8 ? 'stabilise' : chapter === 6 || chapter === 7 ? 'space' : 'ground');
+    const final = chapter === CHAPTERS.length - 1;
+    const name = CHAPTERS[chapter];
+    const outcome = String(result.stabiliseOutcome || '');
+    const total = meta.totalEnemies || (chapter === 0 ? totalEnemiesInWaves(MISSION_WAVES) : Math.max(1, result.enemiesDefeated || 0));
     if (this.results) this.results.dataset.outcome = result.outcome;
-    const orbitalFinal = meta.chapter === CHAPTERS.length - 1;
+
+    let title;
+    let subtitle;
+    if (kind === 'stabilise') {
+      if (victory) {
+        title = 'RIFT STABILISED';
+        subtitle = 'All three rift anchors lock. The worlds separate and the way home reopens.';
+      } else if (outcome === 'collapse') {
+        title = 'PLANETARY COLLAPSE';
+        subtitle = 'The stabilisation window closed before all three rift anchors could lock.';
+      } else {
+        title = 'STRATOS-X1 LOST';
+        subtitle = 'The rift surge overwhelmed the hull before the anchors locked.';
+      }
+    } else if (kind === 'space') {
+      title = victory ? (chapter === 7 ? 'ECLIPSE DESTROYED' : 'TIDAL GAUNTLET CLEARED') : 'STRATOS-X1 LOST';
+      subtitle = victory
+        ? (chapter === 7 ? 'The mothership is down. A rift is opening between two Earths.' : 'The gauntlet is broken. ECLIPSE is holding the next line.')
+        : 'Retry from the last checkpoint.';
+    } else if (kind === 'orbital') {
+      title = victory ? 'CARRIER DESTROYED' : 'STRATOS-X1 LOST';
+      subtitle = victory ? 'The incursion carrier is broken in orbit. The homeworld corridor is clear — for now.' : 'Retry from the last checkpoint.';
+    } else if (kind === 'flight') {
+      title = victory ? 'ATMOSPHERE CLEARED' : 'AIRCRAFT LOST';
+      subtitle = victory ? 'STRATOS-X1 has cleared the atmosphere. Both Earths are in view.' : 'Retry from the last checkpoint.';
+    } else if (final) {
+      title = victory ? 'TWO WORLDS' : 'MACHINE ASCENDANCY';
+      subtitle = victory
+        ? 'NEXUS PRIME is broken. Meridian is free, and the MK-II suit finish is unlocked in Settings.'
+        : 'Retry from the last checkpoint.';
+    } else {
+      title = victory ? `${name} SECURED` : 'AEGIS-7 SIGNAL LOST';
+      subtitle = victory ? (VICTORY_SUBTITLES[chapter] || 'Sector secured.') : 'Retry from the last checkpoint.';
+    }
+
     this._setText(this.resultKicker, victory ? 'Mission complete' : 'Mission failed');
-    this._setText(
-      this.resultTitle,
-      victory
-        ? orbitalFinal ? 'CARRIER DESTROYED' : 'NEAR ORBIT REACHED'
-        : meta.chapter===5 ? 'STRATOS-X1 LOST' : meta.chapter===4 ? 'AIRCRAFT LOST' : 'AEGIS-7 SIGNAL LOST',
-    );
-    this._setText(
-      this.resultSubtitle,
-      victory
-        ? orbitalFinal
-          ? 'The incursion carrier is broken in orbit. The homeworld corridor is clear.'
-          : 'STRATOS-X1 has cleared the atmosphere. Both Earths are in view.'
-        : 'Retry from the last checkpoint.',
-    );
-    const flightResult = meta.chapter === 4 || meta.chapter === 5;
-    this._setText(this.resultEnemiesLabel, meta.chapter === 5 ? 'Targets destroyed' : flightResult ? 'Hostiles destroyed' : 'Drones destroyed');
+    this._setText(this.resultTitle, title);
+    this._setText(this.resultSubtitle, subtitle);
+
+    const enemyLabel =
+      kind === 'stabilise' ? 'Anchors stabilised'
+        : kind === 'orbital' || kind === 'space' ? 'Targets destroyed'
+          : kind === 'flight' ? 'Hostiles destroyed'
+            : chapter >= 9 ? 'Machines destroyed' : 'Drones destroyed';
+    const vitalLabel = kind === 'orbital' || kind === 'space' || kind === 'stabilise' ? 'Hull remaining' : 'Health remaining';
+    this._setText(this.resultEnemiesLabel, enemyLabel);
+    this._setText(this.resultHealthLabel, vitalLabel);
     this._setText(this.resultTime, formatPreciseTime(result.timeSeconds));
     this._setText(this.resultEnemies, `${result.enemiesDefeated} / ${total}`);
     this._setText(this.resultHealth, `${Math.round(result.healthRemaining)} / 100`);
     this._setText(this.resultScore, String(Math.round(result.score)));
+    const noun =
+      kind === 'stabilise' ? 'Anchors'
+        : kind === 'orbital' || kind === 'space' ? 'Targets'
+          : kind === 'flight' ? 'Hostiles'
+            : chapter >= 9 ? 'Machines' : 'Drones';
+    const vitalWord = vitalLabel.startsWith('Hull') ? 'Hull' : 'Health';
     this._setText(
       this.resultBreakdown,
-      `${meta.chapter === 5 ? 'Targets' : 'Hostiles'} +${Math.round(result.defeatedScore || 0)} · Health +${Math.round(result.healthBonus || 0)} · Time +${Math.round(result.timeBonus || 0)}`,
+      `${noun} +${Math.round(result.defeatedScore || 0)} · ${vitalWord} +${Math.round(result.healthBonus || 0)} · Time +${Math.round(result.timeBonus || 0)}`,
     );
 
+    const unlockNote = final && victory ? ' NEXUS PRIME cleared — AEGIS-7 MK-II suit finish unlocked in Settings.' : '';
     let saveText;
     if (victory) {
       saveText = meta.storageAvailable
-        ? `Mission completion saved in this browser. Best score: ${Math.round(meta.bestScore || result.score)}.`
-        : 'Browser storage is unavailable, so this completion will not survive a reload.';
+        ? `Mission completion saved in this browser. Best score: ${Math.round(meta.bestScore || result.score)}.${unlockNote}`
+        : `Browser storage is unavailable, so this completion will not survive a reload.${unlockNote}`;
     } else if (meta.checkpoint) {
-      const wave = (Number(meta.checkpoint.waveIndex) || 0) + 1;
+      const steps = LIMITS[chapter] || 1;
+      const step = Math.min(steps, (Number(meta.checkpoint.waveIndex) || 0) + 1);
       saveText = meta.storageAvailable
-        ? `Checkpoint kept for Wave ${wave} of ${MISSION_WAVES.length}. Retry resumes at the start of that wave.`
-        : `Retry resumes at Wave ${wave}, but browser storage is unavailable, so the checkpoint lasts for this session only.`;
+        ? `Checkpoint kept: ${name} · stage ${step}/${steps}. Retry resumes from that checkpoint.`
+        : `Retry resumes at ${name} · stage ${step}/${steps}, but browser storage is unavailable, so the checkpoint lasts for this session only.`;
     } else {
       saveText = 'No checkpoint is available. Use Return to Menu to start again.';
     }
-    if(!victory && meta.checkpoint)saveText=CHAPTERS[meta.chapter]+' · Checkpoint '+(meta.checkpoint.waveIndex+1);
     this._setText(this.resultSave, saveText);
 
-    if (this.btnReplay) this.btnReplay.hidden = !victory;
+    if (this.btnReplay) {
+      this.btnReplay.hidden = !victory && kind !== 'stabilise';
+      this.btnReplay.textContent = final && victory ? 'Replay Campaign' : victory ? 'Replay Mission' : 'Restart Mission';
+    }
+    if (this.btnRetry) this.btnRetry.textContent = kind === 'stabilise' ? 'Retry Incursion' : 'Retry Checkpoint';
     if (this.btnRetry) this.btnRetry.hidden = victory;
   }
 

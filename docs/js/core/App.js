@@ -1,6 +1,8 @@
-import { CHAPTERS, progress, recordVictory, startPoint } from '../game/Campaign.js';
+import { CHAPTERS, missionFor, progress, recordVictory, startPoint } from '../game/Campaign.js';
 import { FlightSession } from '../game/FlightSession.js';
 import { OrbitalSession } from '../game/OrbitalSession.js';
+import { SpaceSession } from '../game/SpaceSession.js';
+import { StabiliseSession } from '../game/StabiliseSession.js';
 import { AircraftViewer } from '../game/AircraftViewer.js';
 /**
  * INCURSION 2227 — application lifecycle.
@@ -146,9 +148,17 @@ export class App {
         sfxVolume: this.settings.sfxVolume,
         ambienceVolume: this.settings.ambienceVolume,
         interfaceVolume: this.settings.interfaceVolume,
+        weaponsVolume: this.settings.weaponsVolume,
+        characterVolume: this.settings.characterVolume,
+        enemiesVolume: this.settings.enemiesVolume,
+        aircraftVolume: this.settings.aircraftVolume,
+        cinematicsVolume: this.settings.cinematicsVolume,
+        dialogueVolume: this.settings.dialogueVolume,
+        musicVolume: this.settings.musicVolume,
       });
       this.ui.syncSettings(this.settings);
       this.ui.setReducedMotion(this.settings.reducedMotion);
+      this._applyAccessibility();
       this._refreshStorageWarning(true);
       this._refreshContinue();
       this._decideQuality();
@@ -187,6 +197,7 @@ export class App {
       });
       this._touchMode = this._resolveTouchMode();
       this.input.setTouchMode(this._touchMode);
+      this.input.attackLayout = this.settings.attackLayout;
       this.ui.setTouchMode(this._touchMode);
 
       window.addEventListener('resize', this._onResize, { passive: true });
@@ -500,8 +511,10 @@ export class App {
   }
 
   _refreshContinue() {
-    this.ui.campaign.refresh(progress(this.save||{}));
+    const state = progress(this.save || {});
+    this.ui.campaign.refresh(state);
     this.ui.setContinue(canContinue(this.save), this.save?.checkpoint || null);
+    this.ui.setSuitUnlocked?.(Boolean(state.finalSuit));
   }
 
   _persistSave(next) {
@@ -534,9 +547,27 @@ export class App {
         sfxVolume: this.settings.sfxVolume,
         ambienceVolume: this.settings.ambienceVolume,
         interfaceVolume: this.settings.interfaceVolume,
+        weaponsVolume: this.settings.weaponsVolume,
+        characterVolume: this.settings.characterVolume,
+        enemiesVolume: this.settings.enemiesVolume,
+        aircraftVolume: this.settings.aircraftVolume,
+        cinematicsVolume: this.settings.cinematicsVolume,
+        dialogueVolume: this.settings.dialogueVolume,
+        musicVolume: this.settings.musicVolume,
       });
     }
+    if (key === 'attackLayout') { this.input.resetHeld(); this.input.attackLayout = this.settings.attackLayout; }
     if (key === 'reducedMotion') this._applyReducedMotion();
+    if (['hudScale','captions','highContrast','reduceFlashes'].includes(key)) this._applyAccessibility();
+    if (key === 'suit') {
+      if (this.settings.suit === 'mk2' && !progress(this.save || {}).finalSuit) {
+        this.settings = this.settingsStore.save({ ...this.settings, suit: 'standard' });
+        this.ui.syncSettings(this.settings);
+        this.ui.showNotice('The AEGIS-7 MK-II finish is earned by clearing NEXUS PRIME (mission 13).', { duration: 4200 });
+      }
+      this.game?.setSuit?.(this.settings.suit);
+    }
+    if (key === 'difficulty') this.game?.setDifficulty?.(this.settings.difficulty);
     if (key === 'avatar') {
       this.character?.setAvatar(this.settings.avatar);
       this.game?.setAvatar?.(this.settings.avatar);
@@ -648,6 +679,7 @@ export class App {
   _setScreen(screen) {
     this.screen = screen;
     this.ui.setScreen(screen);
+    if (screen !== 'playing') this.ui.hideCaption?.();
   }
 
   _enterMenu() {
@@ -703,8 +735,15 @@ export class App {
   }
 
   _createGame(checkpoint) {
-    const Session=checkpoint?.chapter===4 ? FlightSession : checkpoint?.chapter===5 ? OrbitalSession : GameSession;
+    const chapter = checkpoint?.chapter ?? 0;
+    const kind = missionFor(chapter)?.kind || 'ground';
+    const Session = kind === 'flight' ? FlightSession
+      : kind === 'orbital' ? OrbitalSession
+        : kind === 'space' ? SpaceSession
+          : kind === 'stabilise' ? StabiliseSession
+            : GameSession;
     this.game = new Session(this.renderer, this.quality.profile, {
+      chapter,
       environment: this.scene?.environment,
       input: this.input,
       audio: this.audio,
@@ -717,8 +756,22 @@ export class App {
       onWaveClear: (info) => this._onWaveClear(info),
       onCheckpoint: (cp) => this._onCheckpoint(cp),
       onResult: (result, meta) => this._handleResult(result, meta),
+      onRadio: (line) => this._onRadio(line),
     });
     this.game.resize(this._viewport.width, this._viewport.height);
+  }
+
+  _onRadio(line) {
+    if (!line) return;
+    this.audio?.radioCue();
+    this.ui.showCaption?.(line);
+  }
+
+  _applyAccessibility() {
+    this.ui.app.classList.toggle('high-contrast', this.settings.highContrast);
+    this.ui.app.classList.toggle('reduce-flashes', this.settings.reduceFlashes);
+    this.ui.setHudScale?.(this.settings.hudScale);
+    this.ui.setCaptions?.(this.settings.captions);
   }
 
   /** Shared hand-off from pause/results/start into live simulation. */
@@ -747,10 +800,11 @@ export class App {
   _onWaveClear(info) {
     if(this.game.chapter && !info.victory)return;
     if (info.victory) {
+      const next = CHAPTERS[this.game.chapter + 1];
       this.ui.showBanner({
         kicker: 'Final wave neutralised',
         title: 'Sector secure',
-        copy: 'Next sector · '+CHAPTERS[this.game.chapter+1],
+        copy: next ? 'Next mission · ' + next : 'Campaign complete',
         tone: 'clear',
         duration: 1400,
       });
@@ -799,7 +853,9 @@ export class App {
     this.audio?.setPaused(false);
     this.ui.showResult(result, {
       ...meta,
-      chapter, totalEnemies: this.game.mission?.totalEnemies || this.game.totalEnemies || 5,
+      chapter,
+      kind: result.kind || this.game.mission?.kind || missionFor(chapter)?.kind || 'ground',
+      totalEnemies: this.game.mission?.totalEnemies || this.game.totalEnemies || 5,
       bestScore: this.save.bestScore,
       storageAvailable,
     });
@@ -832,6 +888,10 @@ export class App {
 
   _replayMission() {
     if (!this.game || this.mode !== 'webgl') return;
+    if (this.game.chapter === CHAPTERS.length - 1 && this.save?.completed) {
+      this._startMission(startPoint(0));
+      return;
+    }
     this.game.restartMission();
     this._resumeIntoPlay();
   }
@@ -925,12 +985,16 @@ export class App {
         this.game
       ) {
         if (this.screen === 'playing') {
+          this.input.invertY = this.settings.invertY;
+          this.input.pollPad(dt);
+          this.audio?.score(dt, this.game.chapter, (this.game.f?.hull ?? this.game.player?.health) < 35);
           this.game.update(dt);
           if(this.transition){
             const next=this.transition;this.transition=null;
             this._startMission(next);
             return;
           }
+          if (this.game?.resultOutcome && this.ui.banner && !this.ui.banner.hidden) this.ui.hideBanner();
           if (this.screen === 'playing') this.ui.updateHud(this.game.getHudState());
         }
         this.renderer.render(this.game.scene, this.game.camera);

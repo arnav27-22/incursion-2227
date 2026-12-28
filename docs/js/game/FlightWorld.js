@@ -16,9 +16,11 @@ export class FlightWorld {
     this.dome=scene.getObjectByName('sky-dome');
     this.earth=sky.planet.clone();
     this.earth.material=sky.planet.material.clone();
+    this.earth.material.uniforms.coast=sky.planet.material.uniforms.coast;
+    this.earth.material.uniforms.space=sky.planet.material.uniforms.space;
     this.earth.material.uniforms.field=sky.planet.material.uniforms.field;
     this.earth.material.uniforms.seed.value=12;
-    this.earth.position.set(0,-184,68);
+    this.earth.position.set(0,-184,138);
     this.earth.scale.setScalar(4.18);
     this.earth.name='home-earth';this.earth.renderOrder=-3;
     scene.add(this.earth);
@@ -91,9 +93,10 @@ export class FlightWorld {
     const space=clamp((f.altitude-7800)/19000,0,1);
     const cloud=Math.exp(-Math.pow((f.altitude-3900)/1900,2));
     this.dome.material.uniforms.space.value=space;
+    this.sky.sun.position.set(.62+.2*space,.37+.14*space,.81-1.23*space).normalize().multiplyScalar(86);
     this.dome.material.uniforms.cloudDeck.value=cloud;
     this.earth.visible=f.altitude>650;
-    this.earth.position.y=-201+space*21;
+    this.earth.position.y=-240+space*37;
     this.earth.material.uniforms.uTime.value=reduced?0:t;
     this.sky.planet.position.set(-37,50+space*10,148);
     this.sky.planet.scale.setScalar(1+space*.56);

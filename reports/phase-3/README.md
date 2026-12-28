@@ -50,3 +50,7 @@ Implementation: `docs/js/game/OrbitalRules.js` (pure rules), `docs/js/game/Orbit
 - Orbital combat is a single mission on the existing flight model; planetary collision, free-flight and extra orbital missions are not implemented.
 - Interceptor and carrier visuals are procedural primitive builds, not final art.
 - All results are headless smoke evidence; no visible-GPU benchmark, pointer lock, fullscreen or real-device pass.
+
+## Campaign expansion review
+
+See the [current capture notes](../final/README.md). Numbered files in this folder predate the latest campaign changes.

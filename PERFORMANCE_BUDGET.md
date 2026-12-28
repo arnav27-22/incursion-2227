@@ -1,5 +1,11 @@
 # Performance Budget
 
+## Phase 3–6 local review
+
+See reports/final/frames.json for headless Low startup samples. Each sample contains 45 frame intervals. Ground scenes showed long outliers, including GHOST PROTOCOL. These are diagnostic samples only. Keep the sustained targets and real-device gates open.
+
+Earlier milestone notes follow.
+
 ## Phase 2B.14 / Phase 3 measurements (2026-12-28, headless Chrome, Low tier)
 
 Measured on the baseline laptop with the Vite dev server, `?quality=low&debug=stats`, 1440×900 CSS px, internal frame 864×540, after one frame with `renderer.info` reset at frame start (calls/triangles include HUD-adjacent game scene only). Treat as headless smoke counters, not a visible-GPU benchmark.

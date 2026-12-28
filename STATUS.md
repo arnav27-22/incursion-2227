@@ -1,5 +1,11 @@
 # STATUS.md
 
+## Phase 3–6 local review
+
+Recovered the thirteen-chapter working tree on top of ac509ac. Orbital modes, the staged ECLIPSE encounter, three-core incursion, scripted descent and NEXUS finale are implemented for review. See [progress](MASTER_PROGRESS.md) and [capture notes](reports/final/README.md). Uninterrupted campaign play and performance acceptance remain open.
+
+Earlier milestone notes follow.
+
 ## Phase 3 · orbital combat, expanded city and Cyborg avatar (local review branch)
 
 **Local review branch `phase-2b-city-flight` — not promoted to `main`, not submitted to the competition.** The campaign now runs six chapters: FIRST CONTACT → BLACKOUT → FALLEN DISTRICT → LAST LAUNCH → BREAKING ATMOSPHERE → **ORBITAL INTERCEPT** (Phase 3). There is still no planetary collision, story cinematic, backend or multiplayer, and the creator's real-browser review/submission decisions remain open. Prior phase sections below are historical.

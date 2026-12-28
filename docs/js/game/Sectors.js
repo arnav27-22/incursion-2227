@@ -15,8 +15,10 @@ export function buildSector(city, chapter) {
     city._addContactShadow(root,x,z,w+1,d+1);
     return city.addCollider(x-w/2,x+w/2,z-d/2,z+d/2,h,0,label);
   }
-  const accent = ['','cyanGlow','orangeGlow','windowGlow'][chapter];
-  scene.fog = new T.FogExp2([0,0x507290,0x895d50,0x46536a][chapter], [.01,.011,.018,.013][chapter]);
+  const accent = ['','cyanGlow','orangeGlow','windowGlow','','','','','','cyanGlow','orangeGlow','cyanGlow','orangeGlow'][chapter] || 'cyanGlow';
+  const fogTint = [0,0x507290,0x895d50,0x46536a,0,0,0,0,0,0x2c4a66,0x5c3a52,0x243a5a,0x4a2c3c][chapter] ?? 0x3a4a66;
+  const fogDensity = [.01,.011,.018,.013,.01,.01,.01,.01,.01,.012,.014,.013,.015][chapter] ?? .012;
+  scene.fog = new T.FogExp2(fogTint, fogDensity);
   const flash=new T.DirectionalLight(0xbbeaff,0);
   flash.position.set(-10,7,4);
   scene.add(flash);
@@ -88,12 +90,90 @@ export function buildSector(city, chapter) {
       for(let i=-2;i<=2;i++)box('metal',side*22+i,6.68,9,.15,2.8,.16,.28);
     }
     wreck(-14,-10); wreck(15,22); wreck(2,36);
-  }else{
+  }else if(chapter===3){
     city.hangar=new Hangar(city);
     for(const side of [-1,1]){
       solid('roofLight',side*24,-12,6,2.9,6,'battery');
       for(let j=0;j<3;j++)box('metal',side*24+j-1,3.8,-12,.43,3.4,.48,.39);
       for(let i=0;i<12;i++)box('windowGlow',side*7,.065,-36+i*7,.25,.07,1.75);
+    }
+  }else if(chapter>=9){
+    // Phase 5: rebuilt future-city districts. Wide arterial lanes framed by
+    // light strips, neon arches and corner monoliths, with no hangar boarding.
+    const futureAccent = accent;
+    const altAccent = futureAccent === 'cyanGlow' ? 'orangeGlow' : 'cyanGlow';
+    for(const side of [-1,1]){
+      for(let i=0;i<12;i++){
+        const z=-39+i*7;
+        box('dark',side*20,.11,z,.34,.22,4.4);
+        box(futureAccent,side*20,.36,z,.12,.13,3.4);
+        box('laneMark',side*8,.055,z,.16,.03,3.6);
+        box(altAccent,side*25.5,.12,z+2.2,.12,.2,4);
+      }
+      // Elevated side canopies anchored outside the play lane.
+      for(const z of [-26,2,30]){
+        solid('roofLight',side*26,z,5,7.5,5,'canopy');
+        box(futureAccent,side*26,7.58,z,5.1,.1,.32);
+        box('glassDark',side*23.45,4.2,z,.14,4.6,4.2);
+        for(let j=0;j<4;j++)box(altAccent,side*23.35,2.4+j*1.25,z,.1,.12,3.6);
+      }
+      // Gate pylons framing the lane (colliders kept at the outer edges).
+      for(const z of [-8,20]){
+        solid('metal',side*13,z,1.3,5.6,1.3,'gate-pylon');
+        box(futureAccent,side*13,5.66,z,.8,.16,1.3);
+        box(altAccent,side*12.32,3.2,z,.09,.14,1.0);
+      }
+    }
+    // Overhead arches span the lane well above player height.
+    for(const z of [-8,20]){
+      box('roof',0,6.6,z,26.4,.7,1.1);
+      box(futureAccent,0,6.1,z,24.6,.12,.24);
+    }
+    if(chapter===9||chapter===10){
+      // A severed transit span over the evacuation lane, outside the landing strip.
+      if (chapter === 9) {
+        wreck(-8,-16);
+        wreck(9,13);
+        for (const side of [-1,1]) {
+          const angle = side * .18;
+          box('concrete',side*17,10,2,18,1.1,5,angle);
+          for (let i=0;i<8;i++) {
+            box('metal',side*7.5,8.3,3.8-i*.54,3,.12,.12,angle*(i%3+1));
+          }
+          for (const z of [0,4]) box('orange',side*17,10.72,z,18,.26,.2,angle);
+        }
+      }
+      // Arcade canopy ribs and reflective floor seams.
+      for(let i=0;i<6;i++){
+        const z=-30+i*11;
+        box('roofLight',-10,7.2,z,1.8,.28,7.4);
+        box('roofLight',10,7.2,z,1.8,.28,7.4);
+        box(altAccent,-10,7.04,z,1.4,.08,6.8);
+        box(altAccent,10,7.04,z,1.4,.08,6.8);
+      }
+    }else if(chapter===11){
+      // Ghost Protocol: data pylons and a darker relay tunnel.
+      for(const side of [-1,1]){
+        solid('dark',side*12,24,1.8,8.4,1.8,'data-pylon');
+        for(let j=0;j<5;j++)box(j%2?altAccent:futureAccent,side*12,1.4+j*1.5,22.92,.5,.16,.1);
+        box('glassDark',side*12,8.5,24,2.2,.7,2.2);
+      }
+    }else if(chapter===12){
+      city.restoreLight = new T.HemisphereLight(0xffecc9, 0x92cfff, 0);
+      scene.add(city.restoreLight);
+      // NEXUS PRIME citadel arena: four monoliths frame the boss court.
+      for(const side of [-1,1]){
+        for(const z of [-4,40]){
+          solid('dark',side*16,z,2.1,9.5,2.1,'citadel-monolith');
+          for(let j=0;j<6;j++)box(j%2?futureAccent:altAccent,side*16,1.2+j*1.4,z-(side*1.08),.42,.14,.09);
+          box('roofLight',side*16,9.62,z,2.5,.28,2.5);
+        }
+      }
+      // Core dais ring around the NEXUS court (visual only, no collider).
+      const dais=new T.Mesh(new T.TorusGeometry(7.2,.16,6,36),m[futureAccent]);
+      dais.rotation.x=Math.PI/2; dais.position.set(0,.08,26); scene.add(dais);
+      const daisInner=new T.Mesh(new T.TorusGeometry(3.6,.1,6,28),m[altAccent]);
+      daisInner.rotation.x=Math.PI/2; daisInner.position.set(0,.09,26); scene.add(daisInner);
     }
   }
   // Active terminal beacon is a single reused object. Inactive targets do not obstruct paths.

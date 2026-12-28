@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## Phase 3–6 local review
+
+Use MASTER_PROGRESS.md and CONTINUE_HERE.md for current work. The creator approved Phase 3–6 implementation. Keep all changes local to phase-2b-city-flight pending review. Retain the privacy, licensing, testing and deployment rules below. Earlier phase gates and counts describe past milestones.
+
+Earlier milestone notes follow.
+
 ## Phase 2B.14–2B.15 / Phase 3 · local review branch (`phase-2b-city-flight`)
 
 Local review branch, not promoted to `main`, not submitted to the competition. It now carries six chapters: FIRST CONTACT, BLACKOUT, FALLEN DISTRICT, LAST LAUNCH, BREAKING ATMOSPHERE and the Phase 3 orbital combat mission ORBITAL INTERCEPT, plus the procedural city expansion (`CityExpansion.js`) and the optional Security Cyborg glTF avatar with vendored Three.js addons. Planetary collision, free-flight orbital sandbox, additional orbital missions and final art remain out of scope. `STATUS.md`, `reports/phase-2b/README.md` and `reports/phase-3/README.md` hold the verified results and caveats. Prior phase sections are historical.

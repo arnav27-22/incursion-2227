@@ -1,5 +1,11 @@
 # Game Design
 
+## Phase 3–6 local review
+
+Read MISSION_DESIGN.md for current progression. Cadet increases the incursion window and aim tolerance. Standard grants 75 seconds. Veteran increases enemy health and incoming damage. MK-II is earned at campaign completion.
+
+Earlier milestone notes follow.
+
 > **Status: local review branch `phase-2b-city-flight`.** Implemented: six-chapter campaign — FIRST CONTACT, BLACKOUT, FALLEN DISTRICT, LAST LAUNCH, BREAKING ATMOSPHERE and ORBITAL INTERCEPT (Phase 3 orbital combat: interceptor picket waves, two carrier shield nodes and the carrier core across four checkpointed stages). The optional Security Cyborg glTF avatar and an expanded procedural city are also on the branch. Verified results and caveats are in `STATUS.md`, `TESTING.md`, `reports/phase-2b/README.md` and `reports/phase-3/README.md`. Remaining sections of this document (story missions, planetary collision, free-flight orbital sandbox, melee, final art) are still proposals and must not be described as implemented until code, tests and `STATUS.md` say so.
 
 ## 1. High concept

@@ -1,3 +1,4 @@
+import { Descent } from './Descent.js';
 import { operations, beginObjective, objectiveReady, navigation } from './Operations.js';
 import { Arsenal, Gear, ARMS, clearLine } from './Arsenal.js';
 /**
@@ -24,6 +25,8 @@ import {
 } from './PlayerPhysics.js';
 import { MissionState } from './Mission.js';
 import { DroneSystem } from './DroneSystem.js';
+import { scaleIncoming, difficultySpec } from './Difficulty.js';
+import { radioLine } from './Radio.js';
 import { Effects, EFFECT_PALETTE } from './Effects.js';
 import {
   cameraBoomFraction,
@@ -84,10 +87,22 @@ export class GameSession {
     this.onResult = typeof options.onResult === 'function' ? options.onResult : () => {};
     this.onKill = typeof options.onKill === 'function' ? options.onKill : () => {};
     this.onPlayerDamaged = typeof options.onPlayerDamaged === 'function' ? options.onPlayerDamaged : () => {};
+    this.onRadio = typeof options.onRadio === 'function' ? options.onRadio : () => {};
+    this._suit = this.settings.suit === 'mk2' ? 'mk2' : 'standard';
+    this._radioSent = new Set();
 
     // ---- World ------------------------------------------------------------
     this.city = new City(renderer, profile, { chapter:this.chapter, reducedMotion: this._isReducedMotion(), environment: options.environment });
     this.scene = this.city.scene;
+    if (this.chapter === 12) {
+      // Borrow the existing sky textures and sphere geometry for the last shot.
+      const primary = this.city.sky.planet;
+      this.twin = primary.clone();
+      this.twin.material = primary.material.clone();
+      this.twin.material.uniforms = { ...primary.material.uniforms, seed:{ value:37 } };
+      this.twin.visible = false;
+      this.scene.add(this.twin);
+    }
     this.colliders = this.city.colliders;
 
     const maxParticles = profile.tier === 'high' ? 320 : profile.tier === 'medium' ? 250 : 200;
@@ -95,12 +110,13 @@ export class GameSession {
     this.drones = new DroneSystem({
       colliders: this.colliders,
       arenaHalf: ARENA_HALF,
+      enemyHpScale: difficultySpec(this.settings.difficulty || 'standard').enemyHp,
       onEvent: (type, payload) => this._onDroneEvent(type, payload),
     });
     this.scene.add(this.drones.group);
 
     // ---- AEGIS-7 avatar ---------------------------------------------------
-    this.playerModel = new AegisModel({ quality: profile?.tier || 'medium', textureSize: profile.textureSize });
+    this.playerModel = new AegisModel({ quality: profile?.tier || 'medium', textureSize: profile.textureSize, suit: this._suit });
     this.scene.add(this.playerModel.root);
     this.animator = new AegisAnimator(this.playerModel, { reducedMotion: this._isReducedMotion() });
     this._avatarKind = 'aegis';
@@ -184,6 +200,13 @@ export class GameSession {
     this._resetRun();
     if (this.checkpoint) this._applyCheckpoint(this.checkpoint);
     this._beginWave();
+    this._startDescent();
+  }
+
+  _startDescent() {
+    if (this.chapter === 9 && this.mission.waveIndex === 0 && !this._isReducedMotion()) {
+      this.descent = new Descent(this);
+    }
   }
 
   _isReducedMotion() {
@@ -201,7 +224,7 @@ export class GameSession {
     this._avatarTarget = target;
     const token = ++this._avatarToken;
     if (target === 'aegis') {
-      const model = new AegisModel({ quality: this.profile?.tier || 'medium', textureSize: this.profile?.textureSize });
+      const model = new AegisModel({ quality: this.profile?.tier || 'medium', textureSize: this.profile?.textureSize, suit: this._suit });
       this._installAvatar(model, new AegisAnimator(model, { reducedMotion: this._isReducedMotion() }), 'aegis');
       return;
     }
@@ -217,6 +240,22 @@ export class GameSession {
         if (token === this._avatarToken) this._avatarTarget = this._avatarKind;
         console.warn('[INCURSION 2227] Security Cyborg avatar failed to load; keeping AEGIS-7:', error);
       });
+  }
+
+  /** Live difficulty update: scales enemy hull for waves spawned from here on. */
+  setDifficulty(difficulty) {
+    this.drones.enemyHpScale = difficultySpec(difficulty || 'standard').enemyHp;
+  }
+
+  /** Cosmetic MK-II suit (obsidian plate, cyan visor). Purely visual. */
+  setSuit(suit) {
+    const next = suit === 'mk2' ? 'mk2' : 'standard';
+    if (next === this._suit) return;
+    this._suit = next;
+    if (this._avatarKind === 'aegis' && this._avatarTarget === 'aegis') {
+      const model = new AegisModel({ quality: this.profile?.tier || 'medium', textureSize: this.profile?.textureSize, suit: next });
+      this._installAvatar(model, new AegisAnimator(model, { reducedMotion: this._isReducedMotion() }), 'aegis');
+    }
   }
 
   _installAvatar(model, animator, kind) {
@@ -332,8 +371,21 @@ export class GameSession {
   }
 
   _resetRun() {
+    this.descent?.dispose(this);
+    this.descent = null;
+    this.finalPulse = false;
+    if (this.twin) {
+      this.twin.visible = false;
+      const planet = this.city.sky.planet;
+      planet.position.set(-44,50,148);
+      planet.scale.setScalar(1);
+      planet.material.uniforms.space.value = 0;
+    }
+    this.nexusPhase = 0;
+    if (this.city.restoreLight) this.city.restoreLight.intensity = 0;
     this.playerModel.root.visible=true;
     this.arms.reset();
+    this.counter = { last:'', jam:'', left:0, shield:false };
     this.gear.orb.visible = false;
     this.restoring=true;
     this.mission.reset();
@@ -377,6 +429,7 @@ export class GameSession {
     this.pending.recenter = false;
     this.pending.switchShoulder = false;
     this.movingRecently = false;
+    this._radioSent = new Set();
     this.drones.clearAll();
     this.effects.reset();
     this.animator.reset();
@@ -389,6 +442,7 @@ export class GameSession {
   _applyCheckpoint(checkpoint) {
     if (!checkpoint) return false;
     if (!this.mission.restoreCheckpoint(checkpoint)) return false;
+    if (this.chapter === 12 && checkpoint.waveIndex === 3) this.nexusPhase = checkpoint.nexusPhase || 0;
     this.player.reset({
       health: checkpoint.health,
       energy: checkpoint.energy,
@@ -399,7 +453,15 @@ export class GameSession {
 
   _emitCheckpoint() {
     this.waveCheckpoint = {...this.mission.makeCheckpoint(this.player.snapshot()),chapter:this.chapter};
+    if (this.nexusPhase) this.waveCheckpoint.nexusPhase = this.nexusPhase;
     this.onCheckpoint({ ...this.waveCheckpoint });
+  }
+
+  _emitRadio(index) {
+    const line = radioLine(this.chapter, index);
+    if (!line || this._radioSent.has(index)) return;
+    this._radioSent.add(index);
+    this.onRadio(line);
   }
 
   _beginWave() {
@@ -409,6 +471,7 @@ export class GameSession {
     this.pending.jump = false;
     this.pending.dodge = false;
     this.pending.shockwave = false;
+    this.drones.enemyHpScale = difficultySpec(this._getSettings().difficulty || 'standard').enemyHp;
     if(this.chapter)beginObjective(this,this.restoring);
     else this.drones.spawnWave(wave);
     this.restoring=false;
@@ -423,14 +486,18 @@ export class GameSession {
       enemies: wave.enemies.length,
     };
     this.onWaveStart(info);
+    if (wave.index === 0) this._emitRadio(0);
+    else if (wave.index === this.mission.waveCount - 1) this._emitRadio(1);
     if (this.audio) this.audio.playWaveStart();
   }
 
   /** Restores the start-of-wave checkpoint after a defeat or from pause. */
   retryCheckpoint() {
+    const phase = this.nexusPhase;
     const cp = this.waveCheckpoint ? { ...this.waveCheckpoint } : null;
     this._resetRun();
     if (cp) this._applyCheckpoint(cp);
+    this.nexusPhase = phase;
     this._beginWave();
   }
 
@@ -438,6 +505,7 @@ export class GameSession {
   restartMission() {
     this._resetRun();
     this._beginWave();
+    this._startDescent();
   }
 
   setPaused(paused) {
@@ -456,6 +524,18 @@ export class GameSession {
   update(dt) {
     if (this.paused || this.finished) return;
     const stepDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1);
+
+    if (this.descent) {
+      const skip = this.input?.consumePresses().jump || this.input?.actions.has('KeyT');
+      this.input?.consumeLook();
+      this.input?.actions.clear();
+      if (skip || this._isReducedMotion() || this.descent.update(this, stepDt)) {
+        this.descent.dispose(this);
+        this.descent = null;
+        this._emitRadio(1);
+      }
+      return;
+    }
 
     // Presses are latched until a fixed step consumes them.
     if (this.input) {
@@ -483,6 +563,27 @@ export class GameSession {
     if (this.finished) return;
 
     this._updatePresentation(stepDt);
+    if (this.chapter === 12 && this.pendingOutcome === 'victory') {
+      const recovery = THREE.MathUtils.smoothstep(5.7 - this.victoryTimer, 0, 3.8);
+      this.city.restoreLight.intensity = 2.7 * recovery;
+      if (!this._isReducedMotion()) {
+        this.camera.position.set(0, 3 + recovery * 42, 15 - recovery * 15);
+        this.camera.lookAt(0, 2 + recovery * 64, 35 + recovery * 42);
+        if (this.victoryTimer <= 1.9) {
+          const primary = this.city.sky.planet;
+          const distance = 62 + 8 * (1.9 - this.victoryTimer);
+          const depth = 185 / Math.min(1, this.camera.aspect);
+          primary.material.uniforms.space.value = 1;
+          primary.position.set(-distance, 16, depth);
+          primary.scale.setScalar(1.42);
+          this.twin.position.set(distance, -10, depth);
+          this.twin.scale.setScalar(1.24);
+          this.twin.visible = true;
+          this.camera.position.set(0, 280, 0);
+          this.camera.lookAt(0, 280, 1);
+        }
+      }
+    }
   }
 
   _applyLook(dt) {
@@ -572,6 +673,22 @@ export class GameSession {
     this.movingRecently = move.magnitude > 0.35;
 
     const a=this.arms, p=this.physics;
+    const counter = this.counter;
+    counter.left = Math.max(0, counter.left - dt);
+    const shield = !!input?.shieldHeld;
+    const power = shield && !counter.shield ? 'Shield' :
+      input?.actions.has('KeyG') && !a.fieldCd && this.player.energy >= 35 ? 'Field' :
+      input?.actions.has('KeyV') && a.meter >= 100 ? 'Drive' : '';
+    counter.shield = shield;
+    if (power && this.chapter >= 9 && this.drones.drones.some(d => d.type === 'temporal' &&
+        d.alive && Math.hypot(d.x-p.x,d.z-p.z) < 24)) {
+      if (power === counter.last && !counter.left) {
+        counter.jam = power;
+        counter.left = 3;
+        counter.last = '';
+        this.onRadio?.({ who:'AEGIS-7', text:power+' disrupted by a Temporal Hunter. Alternate powers.' });
+      } else if (!counter.left) counter.last = power;
+    }
     a.update(dt, input?.fireHeld);
     this.gear.update(this,dt);
     this.interact=false;
@@ -587,6 +704,8 @@ export class GameSession {
             p.dodgeTimer=.48; p.dodgeCooldown=1.15;p.vx*=1.32;p.vz*=1.32;
           }
         }
+        if (counter.left && ((key === 'KeyG' && counter.jam === 'Field') ||
+            (key === 'KeyV' && counter.jam === 'Drive'))) continue;
         a.ability(key,this);
       }
       input.actions.clear();
@@ -676,7 +795,7 @@ export class GameSession {
       if (this.physics.landedImpact > 2.5) this._wasLanded = true;
 
       // --- Energy shield ---------------------------------------------------
-      const holdShield = Boolean(input && input.shieldHeld) && this.pendingOutcome === null;
+      const holdShield = !(counter.left && counter.jam === 'Shield') && Boolean(input && input.shieldHeld) && this.pendingOutcome === null;
       const wasRaised = this.player.shieldRaised;
       this.player.setShield(holdShield);
       const becameRaised = this.player.shieldRaised;
@@ -764,7 +883,7 @@ export class GameSession {
 
     // --- Wave progression --------------------------------------------------
     if (this.pendingOutcome === null && this.mission.isActive) {
-      if (this.waveActive && (this.chapter ? objectiveReady(this) : this.drones.aliveCount === 0)) {
+      if (this.waveActive && (this.chapter ? this._objectiveReady() : this.drones.aliveCount === 0)) {
         const finishedWave = this.mission.wave;
         const info = this.mission.completeWave();
         this.waveActive = false;
@@ -773,7 +892,7 @@ export class GameSession {
         this.pending.shockwave = false;
         if (info.victory) {
           this.pendingOutcome = 'victory';
-          this.victoryTimer = VICTORY_DELAY;
+          this.victoryTimer = this.chapter === 12 ? 5.7 : VICTORY_DELAY;
           this.onWaveClear({ wave: finishedWave, victory: true });
         } else {
           this.nextWaveTimer = this.chapter ? .24 : WAVE_DELAY;
@@ -790,6 +909,7 @@ export class GameSession {
 
     // --- Deferred result transitions ---------------------------------------
     if (this.pendingOutcome === 'victory') {
+      if (this.chapter === 12 && this.input?.actions.delete('KeyT')) this.victoryTimer = 0;
       this.victoryTimer -= dt;
       if (this.victoryTimer <= 0) this._finish('victory');
     } else if (this.pendingOutcome === 'defeat') {
@@ -797,6 +917,43 @@ export class GameSession {
       if (this.defeatTimer <= 0) this._finish('defeat');
     }
     void settings;
+  }
+
+  _objectiveReady() {
+    const started = this.activated;
+    const cleared = objectiveReady(this);
+    if (!started && this.activated) {
+      for (const drone of this.drones.drones) {
+        const boss = drone.model.guardian;
+        if (!boss) continue;
+        // Per-node rounding can differ from rounding the HP total on nonstandard tiers.
+        if (drone.type === 'nexus') {
+          boss.hp.fill(0, 0, this.nexusPhase * 2);
+          if (this.nexusPhase === 1) this._deployNetwork();
+        }
+        drone.brain.hp = boss.remaining;
+      }
+    }
+    if (!cleared || this.chapter !== 12 || this.mission.waveNumber !== this.mission.waveCount) return cleared;
+    if (!this.finalPulse) {
+      this.finalPulse = true;
+      this.city.marker.position.set(0, 0, 26);
+      this.city.marker.visible = true;
+      this.onRadio({who:'COMMAND', text:'The machine is rebooting. Trigger the gravity pulse at the centre ring.'});
+      return false;
+    }
+    if (!this.interact || Math.hypot(this.physics.x, this.physics.z - 26) > 3.6) return false;
+    this.city.marker.visible = false;
+    this.effects.spawnRing(0,.25,26,{endScale:54, duration:2.5});
+    this._emitSound('playTerminal');
+    this.onRadio({who:'MERIDIAN', text:'We have power. Both worlds are answering.'});
+    return true;
+  }
+
+  _deployNetwork() {
+    this.drones.spawnWave({support:true, index:3, enemies:[
+      {type:'reaver', x:-14, z:34}, {type:'scout', x:14, z:34},
+    ]});
   }
 
   _addShake(amount) {
@@ -1050,7 +1207,16 @@ export class GameSession {
       case 'stageBreak':
         this._emitSound('playExplosion',true,payload.drone);
         this.effects.explosion(payload.drone.x,payload.drone.y,payload.drone.z,{reinforced:true});
-        if(payload.phase===1)this.drones.spawnWave({support:true,index:3,enemies:[
+        if (payload.drone?.type === 'nexus') {
+          this.nexusPhase = payload.phase;
+          if (this.waveCheckpoint) {
+            this.waveCheckpoint.nexusPhase = payload.phase;
+            this.onCheckpoint({ ...this.waveCheckpoint });
+          }
+          if (payload.phase === 1) this._deployNetwork();
+          this.onRadio({who:'AEGIS',text:payload.phase === 1 ? 'Network reinforcements. Target the lower nodes.' : 'Shield down. Hit the central core.'});
+        }
+        if(payload.phase===1&&payload.drone?.type==='atlas')this.drones.spawnWave({support:true,index:3,enemies:[
           {type:'scout',x:18,z:20},{type:'scout',x:-18,z:20}]});
         break;
       case 'enemyAlert':
@@ -1077,8 +1243,9 @@ export class GameSession {
     const rear=dx*this._camDir.x+dz*this._camDir.z < -.15*Math.hypot(dx,dz);
     if(rear)this.player.setShield(false);
     const wasShielded = this.player.shieldRaised;
-    if(wasShielded && this.arms.index===4)payload.amount*=.5;
-    const result = this.player.takeDamage(payload.amount);
+    let amount = scaleIncoming(payload.amount, this._getSettings().difficulty || 'standard');
+    if(wasShielded && this.arms.index===4)amount*=.5;
+    const result = this.player.takeDamage(amount);
 
     if (wasShielded && result.absorbed > 0) {
       this.shieldFlash = 1;
@@ -1420,11 +1587,21 @@ export class GameSession {
       objective=navigation(this);
       waveLabel=wave.title+' · '+mission.waveNumber+'/'+mission.waveCount;
     }
+    if (this.descent) {
+      objective = 'Emergency descent · T / Jump to skip';
+      waveLabel = 'STRATOS-X1 · RE-ENTRY';
+    } else if (this.chapter === 12 && this.pendingOutcome === 'victory') {
+      objective = 'Two Worlds · Power restored · T to skip';
+    } else if (this.finalPulse && !this.pendingOutcome) {
+      const distance = Math.hypot(this.physics.x, this.physics.z - 26);
+      objective = distance <= 3.6 ? '[T] Trigger the final pulse' : Math.ceil(distance)+' m · Reach the central pulse relay';
+      waveLabel = 'NEXUS PRIME · FINAL PULSE';
+    }
     const cooldown = this.player.shockwaveCooldown;
     return {
-      boss:this.drones.drones.find(d=>d.type==="atlas")?.model.guardian,
+      boss:this.drones.drones.find(d=>d.model&&d.model.guardian)?.model.guardian,
       chapter:this.chapter,weapon:this.arms.label,field:this.arms.fieldCd,drive:this.arms.drive,
-      meter:this.arms.meter,wheel:this.arms.wheel,
+      counter:this.counter, meter:this.arms.meter,wheel:this.arms.wheel,
       health: this.player.health,
       maxHealth: PLAYER_STATS.maxHealth,
       energy: this.player.energy,
@@ -1469,6 +1646,8 @@ export class GameSession {
   }
 
   dispose() {
+    this.descent?.dispose(this);
+    this.descent = null;
     this._disposed = true;
     this._avatarToken += 1;
     if (this.audio) this.audio.updateDroneHum(false, 0);
@@ -1496,6 +1675,8 @@ export class GameSession {
     this.gear.dispose();
     this.playerModel.dispose();
 
+    this.twin?.removeFromParent();
+    this.twin?.material.dispose();
     this.city.dispose();
   }
 }

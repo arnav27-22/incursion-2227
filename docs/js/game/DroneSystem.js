@@ -27,10 +27,11 @@ function wrapAngle(angle) {
 }
 
 export class DroneSystem {
-  constructor({ colliders = [], arenaHalf = ARENA_LIMIT, onEvent = null } = {}) {
+  constructor({ colliders = [], arenaHalf = ARENA_LIMIT, onEvent = null, enemyHpScale = 1 } = {}) {
     this.colliders = colliders;
     this.arenaHalf = arenaHalf;
     this.onEvent = typeof onEvent === 'function' ? onEvent : () => {};
+    this.enemyHpScale = Math.max(0.25, Number(enemyHpScale) || 1);
     this.group = new THREE.Group();
     this.group.name = 'DroneSystem';
     this.assets = createDroneAssets();
@@ -146,9 +147,9 @@ export class DroneSystem {
     if(!wave.support){this.clearAll();this._nextId = 1;}
     for (const enemy of wave.enemies) {
       const id = `d${wave.index + 1}-${this._nextId++}`;
-      const brain = new DroneBrain({ type: enemy.type, id, repositionDir: this._nextId % 2 === 0 ? 1 : -1 });
-      const ground=['hunter','sentinel','titan','atlas'].includes(enemy.type);
-      const model = ground ? new Walker(enemy.type) : new DroneModel(this.assets, enemy.type);
+      const brain = new DroneBrain({ type: enemy.type, id, repositionDir: this._nextId % 2 === 0 ? 1 : -1, hpScale: this.enemyHpScale });
+      const ground=['temporal','hunter','sentinel','titan','atlas','bulwark','nexus'].includes(enemy.type);
+      const model = ground ? new Walker(enemy.type, { hpScale: this.enemyHpScale }) : new DroneModel(this.assets, enemy.type);
       if(enemy.type==='scout'){model.group.scale.setScalar(.69);model.radius*=.7;}
       const altitude = Number(enemy.y) || (ground ? model.scale*1.17 : 4.6);
       const drone = {
@@ -573,7 +574,7 @@ export class DroneSystem {
           if(len<best){best=len;vx=x;vz=z;}
         }
       }
-      if(drone.type==='hunter' && state==='attack'){
+      if((drone.type==='hunter'||drone.type==='temporal') && state==='attack'){
         vx=dirX*10;vz=dirZ*10;
       }
       if(!drone.fixed)this._moveDrone(drone,vx*rate,vz*rate,step);
@@ -624,7 +625,7 @@ export class DroneSystem {
       drone.tiltX += (tiltTargetX - drone.tiltX) * tiltBlend;
 
       // Keep altitude stable; reinforced unit hovers a little higher.
-      const altitudeTarget = drone.ground ? drone.baseY+(state==='attack' && drone.type==='hunter' ? .9 : 0) : drone.baseY + (state === 'telegraph' ? 0.25 : 0) + (state === 'detect' ? 0.35 : 0);
+      const altitudeTarget = drone.ground ? drone.baseY+(state==='attack' && (drone.type==='hunter'||drone.type==='temporal') ? .9 : 0) : drone.baseY + (state === 'telegraph' ? 0.25 : 0) + (state === 'detect' ? 0.35 : 0);
       drone.y += (altitudeTarget - drone.y) * (1 - Math.exp(-step * 3.5));
 
       // Sync model transform and visuals.
@@ -658,7 +659,7 @@ export class DroneSystem {
       }
 
       if (action === 'fire' && player.alive !== false && hasLOS) {
-        if(drone.type==='hunter'){
+        if((drone.type==='hunter'||drone.type==='temporal')){
           if(distance<5)this._emit('playerHit',{x:player.x,y:chestY,z:player.z,amount:spec.attackDamage,originX:drone.x,originZ:drone.z});
         }else this._spawnProjectile(drone, player);
       } else if (action === 'fire' && !hasLOS) {

@@ -6,6 +6,8 @@ import { flightState, fly, nextLeg, strike, ALTITUDES } from './FlightPhysics.js
 import { startPoint } from './Campaign.js';
 import { clamp } from './Collision.js';
 import { FlightWorld } from './FlightWorld.js';
+import { scaleIncoming } from './Difficulty.js';
+import { radioLine } from './Radio.js';
 
 export class FlightSession {
   constructor(renderer,profile,options){
@@ -48,7 +50,7 @@ export class FlightSession {
     this.enemy.visible=this.bolt.visible=this.missile.visible=false;
     this.approach=3;this.warning=false;
     this.effects.reset();this.world.reset();
-    this.save();this.present(0);
+    this.save();this.present(0);this.onRadio?.(radioLine(4,0));
   }
   save(){
     const f=this.f;
@@ -61,6 +63,7 @@ export class FlightSession {
   resize(w,h){this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
   setReducedMotion(on){this.reducedMotion=on;}
   setPaused(value){this.paused=value;}
+  setDifficulty(value){this.settings={...(this.settings||{}),difficulty:value||'standard'};}
   retryCheckpoint(){this.reset(this.waveCheckpoint);}
   restartMission(){this.reset(startPoint(4));}
   combat(dt,c){
@@ -115,7 +118,7 @@ export class FlightSession {
       this.bolt.position.addScaledVector(this.boltVelocity,dt);
       this.bolt.position.x+=f.bank*dt*21;
       if(this.bolt.position.z<=1){
-        if(Math.abs(this.bolt.position.x)<6)strike(f,18);
+        if(Math.abs(this.bolt.position.x)<6)strike(f,scaleIncoming(18,this.settings?.difficulty||'standard'));
         this.bolt.visible=false;
       }
     }
@@ -148,7 +151,7 @@ export class FlightSession {
       this.world.advance(f,step);
       if(!f.hull){this.finish(false);break;}
       if(nextLeg(f,this.kills)){
-        if(f.stage<2){f.stage++;this.save();}
+        if(f.stage<2){f.stage++;this.save();if(f.stage===2)this.onRadio?.(radioLine(4,1));}
         else if((this.reveal+=step)>4.5)this.finish(true);
       }
     }

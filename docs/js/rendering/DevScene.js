@@ -1,5 +1,6 @@
 /** Launch deck title scene. Shares the district sky, suit rig and reflection probe. */
 import * as THREE from '../../vendor/three/three.module.min.js';
+import { Stratos } from '../game/Stratos.js';
 import { AegisModel } from '../game/AegisModel.js';
 import { AegisAnimator } from '../game/AegisAnimator.js';
 import { buildSkyAndLights } from '../game/City.js';
@@ -29,6 +30,11 @@ export class DevScene {
     this.deck = new THREE.Group();
     this.scene.add(this.deck);
     this._buildDeck(profile);
+    this.jet = new Stratos(profile.tier);
+    this.jet.root.scale.setScalar(.32);
+    this.jet.root.position.set(-1.97,.52,-1.36);
+    this.jet.root.rotation.y = 1.14;
+    this.scene.add(this.jet.root);
   }
 
   _buildDeck(profile) {
@@ -125,6 +131,7 @@ export class DevScene {
   dispose() {
     this.sky.dispose();
     this.environment?.dispose();
+    this.jet.dispose();
     this.model.dispose();
     const geometries = new Set();
     this.deck.traverse(object => { if (object.geometry) geometries.add(object.geometry); });

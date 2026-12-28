@@ -90,3 +90,7 @@ The following public projects were inspected at the metadata/README/documentatio
 ## Fictional-content notice
 
 `STORY.md`, the *FIRST CONTACT* mission and the in-game district refer to a fictional OpenAI research headquarters as a story location. That reference is imaginative fiction only. INCURSION 2227 is not affiliated with, sponsored by, endorsed by or produced in partnership with OpenAI or any other real organisation. The building sign itself carries the notice "FICTIONAL DEPICTION — NOT AFFILIATED WITH OPENAI". No real logos, brands, people or facilities are depicted. All other characters, locations and organisations are original fictional creations.
+
+## Planet coastlines
+
+Made with [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). Public domain [1:110m land polygons](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson) rasterized to docs/js/game/coast.png at 1024 × 512. Lighting, clouds and city lights are procedural.

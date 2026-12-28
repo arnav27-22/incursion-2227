@@ -73,7 +73,7 @@ export class DroneModel {
   constructor(assets, type = 'basic') {
     this.assets = assets;
     this.type = type;
-    this.radius = type === 'reinforced' ? 1.24 : 0.98;
+    this.radius = type === 'reinforced' ? 1.24 : type === 'reaver' ? 1.38 : 0.98;
     this.phase = (droneIdCounter++ * 1.618) % 6.283;
     this.group = new THREE.Group();
     this.group.name = `drone-${type}`;
@@ -85,25 +85,26 @@ export class DroneModel {
     this._tiltX = 0;
     this._tiltZ = 0;
     this._dying = 0;
+    const reaver = type === 'reaver';
 
     this.coreMaterial = new THREE.MeshStandardMaterial({
-      color: 0xff3b47,
+      color: reaver ? 0xb44dff : 0xff3b47,
       roughness: 0.25,
       metalness: 0.25,
-      emissive: 0xff1830,
+      emissive: reaver ? 0x7a1fff : 0xff1830,
       emissiveIntensity: 2.3,
     });
     this.glowMaterial = new THREE.MeshStandardMaterial({
-      color: 0xff7a1a,
+      color: reaver ? 0xff5cf0 : 0xff7a1a,
       roughness: 0.35,
       metalness: 0.3,
-      emissive: 0xff4f12,
+      emissive: reaver ? 0xc637ff : 0xff4f12,
       emissiveIntensity: 1.5,
     });
     this.lensMaterial = this.coreMaterial;
 
     this._build();
-    this._applyScale = type === 'reinforced' ? 1.18 : 1;
+    this._applyScale = type === 'reinforced' ? 1.18 : reaver ? 1.34 : 1;
     this.visual.scale.setScalar(this._applyScale);
   }
 
@@ -142,7 +143,7 @@ export class DroneModel {
     const G = this.assets.geometry;
     const M = this.assets.sharedMaterials;
     const V = this.visual;
-    const reinforced = this.type === 'reinforced';
+    const reinforced = this.type === 'reinforced' || this.type === 'reaver';
 
     // Fuselage: faceted dark hull with layered dorsal armor.
     const hull = this._add(V, G.hull, M.armor, 0, 0, 0);
@@ -271,8 +272,9 @@ export class DroneModel {
     this.sensorRing.rotation.x = Math.sin(this._time * 1.4 + this.phase) * 0.08;
     const pulse = 0.86 + Math.sin(this._time * 5.2 + this.phase) * 0.14;
     let intensity = 2.2 * pulse;
-    let colorHex = state.critical ? 0xff4800 : 0xff1830;
-    let glowHex = 0xff4f12;
+    const reaver = this.type === 'reaver';
+    let colorHex = state.critical ? 0xff4800 : reaver ? 0x9a3cff : 0xff1830;
+    let glowHex = reaver ? 0xc637ff : 0xff4f12;
     if (name === 'damaged') {
       const flicker = Math.sin(this._time * 44 + this.phase) > 0 ? 0.25 : 1;
       intensity *= flicker;
