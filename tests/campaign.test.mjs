@@ -11,7 +11,7 @@ test('v1 victories unlock only the next sector',()=>{
 });
 test('each checkpoint round-trips, replays never stack score',()=>{
   let save=createEmptySave();
-  for(let c=0;c<5;c++){
+  for(let c=0;c<LIMITS.length;c++){
     for(let i=0;i<LIMITS[c];i++){
       const cp=startPoint(c,i);
       const next=sanitizeSave({...save,checkpoint:cp});
@@ -22,7 +22,9 @@ test('each checkpoint round-trips, replays never stack score',()=>{
     assert.equal(recordVictory(save,c,10).scores[c],123);
   }
   assert.ok(save.completed);
-  assert.equal(progress(save).unlocked,4);
+  assert.equal(progress(save).unlocked,5);
+  assert.equal(save.checkpoint,null);
+  assert.throws(()=>recordVictory(createEmptySave(),5,10),/Locked mission/);
 });
 
 import { Arsenal } from '../docs/js/game/Arsenal.js';

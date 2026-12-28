@@ -1,5 +1,6 @@
 import { CHAPTERS, progress, recordVictory, startPoint } from '../game/Campaign.js';
 import { FlightSession } from '../game/FlightSession.js';
+import { OrbitalSession } from '../game/OrbitalSession.js';
 import { AircraftViewer } from '../game/AircraftViewer.js';
 /**
  * INCURSION 2227 — application lifecycle.
@@ -702,7 +703,7 @@ export class App {
   }
 
   _createGame(checkpoint) {
-    const Session=checkpoint?.chapter===4 ? FlightSession : GameSession;
+    const Session=checkpoint?.chapter===4 ? FlightSession : checkpoint?.chapter===5 ? OrbitalSession : GameSession;
     this.game = new Session(this.renderer, this.quality.profile, {
       environment: this.scene?.environment,
       input: this.input,
@@ -788,7 +789,7 @@ export class App {
     const next= victory ? recordVictory(prev,chapter,result.score) :
       {...prev,completed:false,checkpoint:meta.checkpoint||prev.checkpoint};
     this._persistSave({...next,lastResult:summary});
-    if(victory && chapter<4){
+    if(victory && chapter<CHAPTERS.length-1){
       this.transition=next.checkpoint;
       return;
     }
@@ -798,7 +799,7 @@ export class App {
     this.audio?.setPaused(false);
     this.ui.showResult(result, {
       ...meta,
-      chapter, totalEnemies: this.game.mission?.totalEnemies || 5,
+      chapter, totalEnemies: this.game.mission?.totalEnemies || this.game.totalEnemies || 5,
       bestScore: this.save.bestScore,
       storageAvailable,
     });

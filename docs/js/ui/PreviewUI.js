@@ -137,6 +137,7 @@ export class PreviewUI {
     this.resultSubtitle = doc.getElementById('result-subtitle');
     this.resultTime = doc.getElementById('result-time');
     this.resultEnemies = doc.getElementById('result-enemies');
+    this.resultEnemiesLabel = doc.getElementById('result-enemies-label');
     this.resultHealth = doc.getElementById('result-health');
     this.resultScore = doc.getElementById('result-score');
     this.resultBreakdown = doc.getElementById('result-breakdown');
@@ -774,21 +775,31 @@ export class PreviewUI {
     const victory = result.outcome === 'victory';
     const total = meta.totalEnemies || totalEnemiesInWaves(MISSION_WAVES);
     if (this.results) this.results.dataset.outcome = result.outcome;
+    const orbitalFinal = meta.chapter === CHAPTERS.length - 1;
     this._setText(this.resultKicker, victory ? 'Mission complete' : 'Mission failed');
-    this._setText(this.resultTitle, victory ? 'NEAR ORBIT REACHED' : meta.chapter===4?'AIRCRAFT LOST':'AEGIS-7 SIGNAL LOST');
+    this._setText(
+      this.resultTitle,
+      victory
+        ? orbitalFinal ? 'CARRIER DESTROYED' : 'NEAR ORBIT REACHED'
+        : meta.chapter===5 ? 'STRATOS-X1 LOST' : meta.chapter===4 ? 'AIRCRAFT LOST' : 'AEGIS-7 SIGNAL LOST',
+    );
     this._setText(
       this.resultSubtitle,
       victory
-        ? 'STRATOS-X1 has cleared the atmosphere. Both Earths are in view.'
+        ? orbitalFinal
+          ? 'The incursion carrier is broken in orbit. The homeworld corridor is clear.'
+          : 'STRATOS-X1 has cleared the atmosphere. Both Earths are in view.'
         : 'Retry from the last checkpoint.',
     );
+    const flightResult = meta.chapter === 4 || meta.chapter === 5;
+    this._setText(this.resultEnemiesLabel, meta.chapter === 5 ? 'Targets destroyed' : flightResult ? 'Hostiles destroyed' : 'Drones destroyed');
     this._setText(this.resultTime, formatPreciseTime(result.timeSeconds));
     this._setText(this.resultEnemies, `${result.enemiesDefeated} / ${total}`);
     this._setText(this.resultHealth, `${Math.round(result.healthRemaining)} / 100`);
     this._setText(this.resultScore, String(Math.round(result.score)));
     this._setText(
       this.resultBreakdown,
-      `Hostiles +${Math.round(result.defeatedScore || 0)} · Health +${Math.round(result.healthBonus || 0)} · Time +${Math.round(result.timeBonus || 0)}`,
+      `${meta.chapter === 5 ? 'Targets' : 'Hostiles'} +${Math.round(result.defeatedScore || 0)} · Health +${Math.round(result.healthBonus || 0)} · Time +${Math.round(result.timeBonus || 0)}`,
     );
 
     let saveText;

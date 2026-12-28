@@ -190,6 +190,7 @@ function sanitizeCheckpoint(raw, waveCount) {
   return {
     ...(raw.chapter !== undefined ? {chapter} : {}),
     ...(chapter === 4 ? { altitude:[0,3200,11500][waveIndex] } : {}),
+    ...(chapter === 5 ? { altitude:420000 } : {}),
     waveIndex,
     health: clamp(Number(raw.health) || 0, 0, 100),
     energy: clamp(Number(raw.energy) || 0, 0, 100),
