@@ -536,6 +536,11 @@ export class App {
       });
     }
     if (key === 'reducedMotion') this._applyReducedMotion();
+    if (key === 'avatar') {
+      this.character?.setAvatar(this.settings.avatar);
+      this.game?.setAvatar?.(this.settings.avatar);
+      if (this.screen === 'character') this.ui.campaign.inspection(false, this.settings.avatar);
+    }
     if (key === 'resolutionScale' && this.quality.setMaxRenderScale(this.settings.resolutionScale)) {
       this._applyAdaptiveResolution();
     }
@@ -856,11 +861,12 @@ export class App {
     this._teardownCharacter();
     this.input?.setEnabled(false);
     this.audio?.setPaused(false);
-    this.ui.campaign.inspection(aircraft);
+    this.ui.campaign.inspection(aircraft, aircraft ? 'aegis' : this.settings.avatar);
     const Viewer=aircraft ? AircraftViewer : CharacterViewer;
     this.character = new Viewer(this.renderer, this.quality.profile, {
       environment: this.scene?.environment,
       reducedMotion: this.settings.reducedMotion,
+      avatar: aircraft ? 'aegis' : this.settings.avatar,
     });
     this.character.resize(this._viewport.width, this._viewport.height);
     this.ui.setCharacterState({ view: 'quarter', pose: 'idle', distance: this.character.distance });

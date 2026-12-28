@@ -11,6 +11,7 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 import { City } from './City.js';
 import { AegisModel } from './AegisModel.js';
 import { AegisAnimator } from './AegisAnimator.js';
+import { CyborgAnimator, loadCyborgModel } from './CyborgModel.js';
 import { PlayerState, PLAYER_STATS } from './PlayerState.js';
 import {
   ARENA_HALF,
@@ -102,7 +103,12 @@ export class GameSession {
     this.playerModel = new AegisModel({ quality: profile?.tier || 'medium', textureSize: profile.textureSize });
     this.scene.add(this.playerModel.root);
     this.animator = new AegisAnimator(this.playerModel, { reducedMotion: this._isReducedMotion() });
+    this._avatarKind = 'aegis';
+    this._avatarTarget = 'aegis';
+    this._avatarToken = 0;
+    this._disposed = false;
     this._buildAvatarExtras();
+    if (this.settings.avatar === 'cyborg') this.setAvatar('cyborg');
     this.arms = new Arsenal();
     this.gear = new Gear(this);
 
@@ -182,6 +188,52 @@ export class GameSession {
 
   _isReducedMotion() {
     return Boolean(this.reducedMotion || this._getSettings().reducedMotion);
+  }
+
+  /**
+   * Switch the player avatar live ("aegis" procedural exo-frame or "cyborg" glTF).
+   * The glTF download is async; the current avatar stays active until it resolves,
+   * and a load failure leaves AEGIS-7 in place so gameplay never blocks on the asset.
+   */
+  setAvatar(kind) {
+    const target = kind === 'cyborg' ? 'cyborg' : 'aegis';
+    if (target === this._avatarTarget) return;
+    this._avatarTarget = target;
+    const token = ++this._avatarToken;
+    if (target === 'aegis') {
+      const model = new AegisModel({ quality: this.profile?.tier || 'medium', textureSize: this.profile?.textureSize });
+      this._installAvatar(model, new AegisAnimator(model, { reducedMotion: this._isReducedMotion() }), 'aegis');
+      return;
+    }
+    loadCyborgModel()
+      .then((model) => {
+        if (this._disposed || token !== this._avatarToken) {
+          model.dispose();
+          return;
+        }
+        this._installAvatar(model, new CyborgAnimator(model, { reducedMotion: this._isReducedMotion() }), 'cyborg');
+      })
+      .catch((error) => {
+        if (token === this._avatarToken) this._avatarTarget = this._avatarKind;
+        console.warn('[INCURSION 2227] Security Cyborg avatar failed to load; keeping AEGIS-7:', error);
+      });
+  }
+
+  _installAvatar(model, animator, kind) {
+    const previous = this.playerModel;
+    for (const flame of this._jetFlames || []) flame.removeFromParent();
+    previous?.root.removeFromParent();
+    previous?.dispose();
+    this.playerModel = model;
+    this.animator = animator;
+    this._avatarKind = kind;
+    this.scene.add(model.root);
+    const jetpack = model.groups?.Jetpack;
+    if (jetpack) {
+      for (const flame of this._jetFlames || []) jetpack.add(flame);
+    }
+    this.gear?.attach(this);
+    this._syncAvatar(0);
   }
 
   setReducedMotion(reducedMotion) {
@@ -1417,6 +1469,8 @@ export class GameSession {
   }
 
   dispose() {
+    this._disposed = true;
+    this._avatarToken += 1;
     if (this.audio) this.audio.updateDroneHum(false, 0);
     // Remove and dispose session-owned objects before the city tears down
     // the rest of its scene (keeps shared city materials intact until then).

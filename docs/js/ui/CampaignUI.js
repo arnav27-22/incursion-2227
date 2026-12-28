@@ -40,10 +40,13 @@ export class CampaignUI {
       b.textContent='0'+(i+1)+'   '+CHAPTERS[i]+(b.disabled?'   / LOCKED':state.scores[i]?'   / '+state.scores[i]:'');
     });
   }
-  inspection(air){
+  inspection(air,avatar='aegis'){
+    const cyborg=!air&&avatar==='cyborg';
     const panel=this.doc.querySelector('#character-panel');
-    panel.querySelector('h2').textContent=air?'STRATOS-X1':'AEGIS-7';
-    panel.querySelector('.hud-kicker').textContent=air?'Aircraft inspection':'Armour inspection';
+    panel.querySelector('h2').textContent=air?'STRATOS-X1':cyborg?'SECURITY CYBORG':'AEGIS-7';
+    panel.querySelector('.hud-kicker').textContent=air?'Aircraft inspection':cyborg?'Avatar inspection':'Armour inspection';
+    const focusWeapon=panel.querySelector('[data-focus="weapon"]');
+    if(focusWeapon)focusWeapon.textContent=cyborg?'Sidearm':'VK-7';
     for(const el of panel.querySelectorAll('[data-view=top],[data-view=bottom],[data-view=engine],[data-view=cockpit]'))el.hidden=!air;
     for(const el of panel.querySelectorAll('[aria-label="Animation pose"],[aria-label="Surface"],[data-focus]'))el.hidden=air;
     panel.querySelector('[aria-label="Focus"] .character-label').textContent=air?'Distance':'Focus';

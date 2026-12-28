@@ -76,8 +76,6 @@ export function clearLine(a,b,boxes) {
 /** Weapon modules use the original right-hand socket. */
 export class Gear {
   constructor(game) {
-    const joint=game.playerModel.groups.Weapon;
-    this.base=joint.children.filter(x=>x.isMesh);
     this.groups=[null];
     this.materials=[new T.MeshStandardMaterial({color:0x273645,metalness:.7}),
       new T.MeshStandardMaterial({color:0xd3cdbf}),new T.MeshBasicMaterial({color:0x65efff}),
@@ -85,7 +83,7 @@ export class Gear {
     this.box=new T.BoxGeometry();
     for(let i=1;i<5;i++){
       const group=new T.Group();
-      joint.add(group); this.groups.push(group);
+      this.groups.push(group);
       const block=(x,y,z,w,h,d,m)=>{
         const part=new T.Mesh(this.box,this.materials[m]);
         part.position.set(x,y,z);part.scale.set(w,h,d);group.add(part);return part;
@@ -119,10 +117,18 @@ export class Gear {
     this.field.visible=this.orb.visible=false;
     this.origin=new T.Vector3();
     this.end=new T.Vector3();
+    this.attach(game);
+  }
+  /** (Re)bind the weapon modules to the active avatar's Weapon socket. */
+  attach(game) {
+    const joint=game.playerModel.groups.Weapon;
+    for(let i=1;i<5;i++)joint.add(this.groups[i]);
+    this.base=joint.children.filter(x=>x.isMesh);
   }
   sync(g) {
     const a=g.arms;
     for(const part of this.base)part.visible=a.index===0;
+    g.playerModel.setPrimaryWeaponVisible?.(a.index===0);
     for(let i=1;i<5;i++)this.groups[i].visible=a.index===i;
     this.groups[4].rotation.x=.5+(a.combo%2?1:-1)*g.recoil*1.8;
     this.groups[4].rotation.z=(a.combo-2)*g.recoil;

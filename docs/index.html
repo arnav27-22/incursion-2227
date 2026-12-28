@@ -116,6 +116,17 @@
               </div>
 
               <div class="setting-row">
+                <label for="setting-avatar">
+                  Player avatar
+                  <span class="setting-hint">AEGIS-7 is the in-house procedural exo-frame. Security Cyborg loads the external CC BY 4.0 glTF model by fletcherkinnear. Applies immediately to the current mission or inspection.</span>
+                </label>
+                <select id="setting-avatar" data-setting="avatar">
+                  <option value="aegis">AEGIS-7 · procedural</option>
+                  <option value="cyborg">SECURITY CYBORG · glTF (CC BY 4.0)</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
                 <label for="setting-resolutionScale">Render resolution cap<output for="setting-resolutionScale" id="value-resolutionScale"></output></label>
                 <input type="range" id="setting-resolutionScale" data-setting="resolutionScale" min="0.5" max="1" step="0.05" />
               </div>
@@ -379,6 +390,14 @@
                     The creator supplied <code>references/Incursion-Suit.png</code> as visual
                     direction. The in-game model is original procedural geometry built in code, not
                     an imported mesh or painted texture.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Security Cyborg avatar</dt>
+                  <dd>
+                    &ldquo;Security Cyborg&rdquo; by fletcherkinnear (Sketchfab), licensed
+                    Creative Commons Attribution 4.0. Repacked to glTF/WebP and loaded through the
+                    vendored Three.js GLTFLoader. Optional avatar; AEGIS-7 remains the default.
                   </dd>
                 </div>
                 <div>

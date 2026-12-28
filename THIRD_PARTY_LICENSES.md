@@ -1,8 +1,28 @@
 # Third-Party Licences and Notices
 
-## 0.3.0 review
+## Phase 2B / Phase 3 development branch (0.3.0 working tree)
 
-No new external runtime assets, libraries or packages were added. Existing Three.js and tooling notices continue to apply.
+The following additions were made after the 0.3.0 review snapshot. No npm package was added; the runtime dependency set remains `three@0.188.0` and `vite@8.4.6`.
+
+### Three.js addons (vendored from `three@0.188.0`)
+
+- **Files:** `docs/vendor/three/addons/loaders/GLTFLoader.js`, `docs/vendor/three/addons/utils/BufferGeometryUtils.js`, `docs/vendor/three/addons/utils/SkeletonUtils.js`
+- **Source:** `node_modules/three/examples/jsm/` from the pinned `three@0.188.0` package (MIT — same licence and copyright notice as Three.js above; full text in `docs/vendor/three/LICENSE.three.txt`).
+- **Changes:** the bare `'three'` import specifier was re-pointed to the vendored `three.module.min.js`, and a short MIT banner comment was prepended. Algorithmic code is otherwise unmodified.
+
+### "Security Cyborg" 3D model (optional player avatar)
+
+- **Title:** Security Cyborg — <https://sketchfab.com/3d-models/security-cyborg-94ea8c717c374e3fa8aaa7549235b323> (Sketchfab model ID `94ea8c7`)
+- **Author:** fletcherkinnear (<https://sketchfab.com/fletcherkinnear>)
+- **Licence:** Creative Commons Attribution (CC BY 4.0) — <https://creativecommons.org/licenses/by/4.0/> — as displayed on the Sketchfab model page (verified 2026-12-28)
+- **Supplied by:** the creator, Arnav Pagare, as the archive `Security Cyborg by fletcherkinnear.rar` (FBX + textured GLTF + PNG maps) and the proprietary `.ccAvatar` file, plus the `Security Cyborg (armed)` `.ccAvatar`. The `.ccAvatar` (Reallusion Character Creator binary) and FBX are not used or deployed.
+- **Files:** `docs/assets/avatars/cyborg/cyborg.gltf`, `cyborg.bin`, and thirteen WebP texture maps (`*_albedo.webp`, `*_normal.webp`, `*_data.webp`), total ~2.9 MB.
+- **Modifications:** embedded base64 buffers were decoded and merged into a single external `cyborg.bin`; the referenced PNG maps were resized and re-encoded to WebP (albedo/normal cap 1024 px, data maps cap 512 px); glTF asset metadata notes the original author and licence; a procedural animation layer (`docs/js/game/CyborgModel.js`) poses the Mixamo skeleton on top of the supplied `Take 001` clip.
+- **Scope:** optional avatar selectable in Settings (AEGIS-7 remains the default). Not used in marketing or promotional material outside this project.
+
+### CityRig 2.1 (not bundled)
+
+The creator-supplied `CityRig2.1 Standard-Octane-Redshift.rar` was inspected and **not** added to the repository or `docs/`. The archive contains only Cinema 4D project files (`CityRIG2-1_Octane.c4d`, `CityRIG2-1_Redshift.c4d`, `CityRIG2-1_Standard.c4d`), texture maps and a `License.txt` from GFX-HUB redistribution. There is no browser-loadable mesh (no FBX/OBJ/glTF), and the bundled licence restricts use to the recipient's own projects and forbids redistribution/sale of the files. Its visual direction (denser, more varied city streets) informed procedural additions in `City.js`; no CityRig geometry or textures were copied.
 
 ---
 

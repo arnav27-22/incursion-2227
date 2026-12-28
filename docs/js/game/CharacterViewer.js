@@ -8,6 +8,7 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { AegisModel } from './AegisModel.js';
 import { AegisAnimator } from './AegisAnimator.js';
+import { CyborgAnimator, loadCyborgModel } from './CyborgModel.js';
 import { applyEnvironment } from '../utilities/environment.js';
 import { createCanvas2D, canvasToTexture } from '../utilities/textures.js';
 
@@ -37,10 +38,14 @@ function shortestAngle(from, to) {
 }
 
 export class CharacterViewer {
-  constructor(renderer, profile, { reducedMotion = false, environment = null } = {}) {
+  constructor(renderer, profile, { reducedMotion = false, environment = null, avatar = 'aegis' } = {}) {
     this.renderer = renderer;
     this.profile = profile;
     this.reducedMotion = Boolean(reducedMotion);
+    this.avatarKind = 'aegis';
+    this._avatarTarget = 'aegis';
+    this._avatarToken = 0;
+    this._disposed = false;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x050a13);
     this.scene.fog = new THREE.Fog(0x050a13, 13, 30);
@@ -81,6 +86,50 @@ export class CharacterViewer {
 
     this._buildStage();
     this._updateCamera(0, true);
+    if (avatar === 'cyborg') this.setAvatar('cyborg');
+  }
+
+  /** Swap the inspected avatar live; keeps camera/pose/material settings. */
+  setAvatar(kind) {
+    const target = kind === 'cyborg' ? 'cyborg' : 'aegis';
+    if (target === this._avatarTarget) return;
+    this._avatarTarget = target;
+    const token = ++this._avatarToken;
+    if (target === 'aegis') {
+      const model = new AegisModel({ quality: this.profile?.tier || 'medium', textureSize: this.profile?.textureSize });
+      this._installAvatar(model, new AegisAnimator(model, { reducedMotion: this.reducedMotion }), 'aegis');
+      return;
+    }
+    loadCyborgModel()
+      .then((model) => {
+        if (this._disposed || token !== this._avatarToken) {
+          model.dispose();
+          return;
+        }
+        this._installAvatar(model, new CyborgAnimator(model, { reducedMotion: this.reducedMotion }), 'cyborg');
+      })
+      .catch((error) => {
+        if (token === this._avatarToken) this._avatarTarget = this.avatarKind;
+        console.warn('[INCURSION 2227] Security Cyborg avatar failed to load; keeping AEGIS-7:', error);
+      });
+  }
+
+  _installAvatar(model, animator, kind) {
+    const previous = this.model;
+    const position = previous?.root.position.clone();
+    previous?.root.removeFromParent();
+    previous?.dispose();
+    this.model = model;
+    this.animator = animator;
+    this.avatarKind = kind;
+    if (position) model.root.position.copy(position);
+    this.scene.add(model.root);
+    this._meshOriginals = new Map();
+    model.root.traverse((object) => {
+      if (object.isMesh) this._meshOriginals.set(object, object.material);
+    });
+    this._applyMaterialMode();
+    this._applyWeaponVisibility();
   }
 
   _track(geometry) {
@@ -274,7 +323,8 @@ export class CharacterViewer {
   }
 
   _applyWeaponVisibility() {
-    if (this.model.groups.Weapon) this.model.groups.Weapon.visible = this.weaponVisible;
+    if (typeof this.model.setPrimaryWeaponVisible === 'function') this.model.setPrimaryWeaponVisible(this.weaponVisible);
+    else if (this.model.groups.Weapon) this.model.groups.Weapon.visible = this.weaponVisible;
   }
 
   _applyMaterialMode() {
@@ -314,12 +364,22 @@ export class CharacterViewer {
     const targetY = 1.14;
 
     if (this.focus === 'helmet') {
-      this._desiredTarget.set(0, 0.15, 0.035);
-      this.model.groups.Helmet.localToWorld(this._desiredTarget);
+      if (this.avatarKind === 'cyborg') {
+        this._desiredTarget.set(0, 1.72, 0.05);
+        this.model.root.localToWorld(this._desiredTarget);
+      } else {
+        this._desiredTarget.set(0, 0.15, 0.035);
+        this.model.groups.Helmet.localToWorld(this._desiredTarget);
+      }
       distance = (user ?? base) * 0.21;
     } else if (this.focus === 'weapon') {
-      this._desiredTarget.set(0, 0.04, 0.22);
-      this.model.groups.Weapon.localToWorld(this._desiredTarget);
+      if (this.avatarKind === 'cyborg') {
+        this._desiredTarget.set(0.16, 1.34, 0.34);
+        this.model.root.localToWorld(this._desiredTarget);
+      } else {
+        this._desiredTarget.set(0, 0.04, 0.22);
+        this.model.groups.Weapon.localToWorld(this._desiredTarget);
+      }
       distance = (user ?? base) * (narrow ? 0.52 : 0.27);
     } else {
       this._desiredTarget.set(0, targetY, 0);
@@ -382,6 +442,8 @@ export class CharacterViewer {
   }
 
   dispose() {
+    this._disposed = true;
+    this._avatarToken += 1;
     this.keyLight.dispose();
     this.model.dispose();
     for (const geometry of new Set(this._geometries)) geometry.dispose();

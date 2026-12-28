@@ -1,5 +1,14 @@
 # CREDITS.md
 
+## Phase 2B / Phase 3 development branch
+
+- **Security Cyborg avatar:** "Security Cyborg" by [fletcherkinnear](https://sketchfab.com/fletcherkinnear) on Sketchfab — <https://sketchfab.com/3d-models/security-cyborg-94ea8c717c374e3fa8aaa7549235b323> — licensed Creative Commons Attribution (CC BY 4.0). Supplied by the creator; repacked to external glTF buffer + WebP textures for the web. Optional avatar, default off (AEGIS-7 remains the default).
+- **Three.js addons:** `GLTFLoader`, `BufferGeometryUtils` and `SkeletonUtils` from the pinned `three@0.188.0` package (MIT) are vendored under `docs/vendor/three/addons/` with import paths re-pointed to the local Three.js module.
+- **CityRig 2.1:** inspected but not redistributed or bundled (Cinema 4D-only archive, GFX-HUB redistribution licence, no web-exportable mesh). See `THIRD_PARTY_LICENSES.md`.
+- **Phase 2B / Phase 3 implementation and verification (in progress):** prepared with AI coding-agent assistance through **OpenCode** (session model: DeepSeek V4.1 Flash) under the creator's direction. Creator: Arnav Pagare.
+
+---
+
 ## 0.3.0 review branch
 
 INCURSION 2227 was created by Arnav Pagare. The Phase 2A working tree included earlier in-progress changes. OpenAI Codex assisted with implementation, integration, verification and documentation under the creator’s direction. The original Phase 1 credits below apply to that release.

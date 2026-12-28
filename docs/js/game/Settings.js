@@ -19,10 +19,12 @@ export const QUALITY_CHOICES = Object.freeze(['auto', 'low', 'medium', 'high']);
 export const SHADOW_CHOICES = Object.freeze(['auto', 'off', 'low', 'medium', 'high']);
 export const DETAIL_CHOICES = Object.freeze(['auto', 'low', 'medium', 'high']);
 export const AA_CHOICES = Object.freeze(['auto', 'on', 'off']);
+export const AVATAR_CHOICES = Object.freeze(['aegis', 'cyborg']);
 
 export const DEFAULT_SETTINGS = Object.freeze({
   version: SETTINGS_VERSION,
   quality: 'auto',
+  avatar: 'aegis',
   resolutionScale: 1,
   shadowQuality: 'auto',
   textureQuality: 'auto',
@@ -66,10 +68,12 @@ export function sanitizeSettings(raw, defaults = DEFAULT_SETTINGS) {
   const base = { ...DEFAULT_SETTINGS, ...defaults };
   const source = raw && typeof raw === 'object' ? raw : {};
   const quality = sanitizeChoice(source.quality, QUALITY_CHOICES, base.quality);
+  const avatar = sanitizeChoice(source.avatar, AVATAR_CHOICES, base.avatar);
   const shoulderSide = source.shoulderSide === 'left' ? 'left' : 'right';
   return {
     version: SETTINGS_VERSION,
     quality,
+    avatar,
     resolutionScale: sanitizeNumber(source.resolutionScale, 0.5, 1, base.resolutionScale),
     shadowQuality: sanitizeChoice(source.shadowQuality, SHADOW_CHOICES, base.shadowQuality),
     textureQuality: sanitizeChoice(source.textureQuality, DETAIL_CHOICES, base.textureQuality),
