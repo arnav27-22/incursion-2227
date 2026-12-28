@@ -1,5 +1,26 @@
 # Testing
 
+## Phase 2B / Phase 3 — local review branch checks (2026-12-28)
+
+**Automated:** `npm run check` passed — validator **523 checks**, Node tests **74 passed / 0 failed** (new `tests/gameplay.test.mjs` case: avatar setting defaults to `aegis` and sanitises/parses `cyborg` only for known ids) (`tests/quality.test.mjs`, `tests/noise.test.mjs`, `tests/gameplay.test.mjs`, `tests/combat-art.test.mjs`, `tests/phase2a.test.mjs`, `tests/campaign.test.mjs`, `tests/flight.test.mjs`, `tests/orbital.test.mjs`). `npm run build` passed: single JS chunk 999.89 kB (gzip 270.62 kB), CSS 52.12 kB (gzip 11.54 kB), HTML 40.50 kB (gzip 8.75 kB), plus the emitted `cyborg-*.gltf` asset; chunk-size advisory only.
+
+**Headless Chrome browser smoke** (isolated profiles via DevTools, local Vite dev server, 1440×900, Low tier unless noted; scripts kept outside the repository). Evidence in `reports/phase-2b/README.md` and `reports/phase-3/README.md`.
+
+| Check | Result |
+| --- | --- |
+| Phase 2B.1–2B.13 campaign, bestiary, weapons, aircraft inspection, mobile/touch landscape+portrait, flight defeat/retry, performance samples | Previously verified on this branch; captures in `reports/phase-2b/` (00–52). Not re-run in full after Phase 3. |
+| Screen audit + full ground/atmosphere campaign (earlier run this branch) | Passed end-to-end before Phase 3: ch0→1, ch2→3, boss kill, boarding→ch4 flight, save `{completed:true, unlocked:5, chapter:null}`, 0 console/page errors. |
+| Phase 2B.14 expanded city (chapters 0–3) | Passed: no console warnings/errors or page errors; colliders 75 / 43 / 30 / 34 (incl. 6 stalls in ch0, 4 holo pillars in ch1/ch3); draw calls 76 / 59 / 71 / 89 and triangles 48,942 / 32,984 / 32,668 / 34,964 (Low tier, `?quality=low&debug=stats`), up from 72 / 57 / 66 / 84 and 44,810 / 29,652 / 29,626 / 31,628 before the expansion. Captures `city-expanded-01..04-chapter.png`. |
+| Phase 2B.15 Cyborg avatar | Passed: viewer reports `kind: cyborg`, 23 meshes, 53,995 triangles, 65 bones, clip `Take 001` (3.33 s); live Settings switch AEGIS-7 ↔ Cyborg works in viewer and in a ground mission, persists in `incursion2227.settings.v1`; weapon module rebind keeps primary weapon visibility in sync; 0 console warnings/errors, 0 page errors. Captures `avatar-cyborg-01..07-*.png`. |
+| Phase 3 ORBITAL INTERCEPT — menu gate | Passed: fresh save shows 6 chapters with 02–06 locked; seeded scores unlock all six including `06 ORBITAL INTERCEPT`. Captures `00-menu-orbital-locked.png`, `01-menu-orbital-unlocked.png`. |
+| Phase 3 ORBITAL INTERCEPT — defeat/retry | Passed: starting at stage 2 (waveIndex 1) checkpoint, forced hull 0 → result `STRATOS-X1 LOST`, checkpoint `{chapter:5, waveIndex:1, altitude:420000}` kept; Retry Checkpoint restores stage 2 with 2 cumulative kills and hull 100. Capture `03-orbital-defeat.png`. |
+| Phase 3 ORBITAL INTERCEPT — full run | Passed: stages 0→1→2→3 via real fire/missile path (lock + continuous fire + Q missile), 5 interceptor kills + 2 shield nodes + core, checkpoints written at each stage (`waveIndex` 0–3, `altitude:420000`, cumulative `enemiesDefeated`/`defeatedScore`, health), final result `CARRIER DESTROYED`, 8 / 8 targets, `Targets +2700 · Health +420 · Time +0`, persisted save `{completed:true, unlocked:5, scores:[…,3120], checkpoint:null, bestScore:3120}`; 0 console warnings/errors, 0 page errors. Captures `04`–`12`. |
+| Phase 3 — flight → orbital handoff | Passed separately from a seeded stage-2 flight checkpoint (`enemiesDefeated:5`, altitude stepped just below 32 km): `FlightSession` victory wrote `scores[4]=1700` and transitioned automatically to `OrbitalSession` with checkpoint `{chapter:5, waveIndex:0, altitude:420000}`, `completed:false`, `unlocked:5`; Mission Select shows `05 BREAKING ATMOSPHERE / 1700` and `06 ORBITAL INTERCEPT` unlocked; 0 console/page errors. Captures `13`–`15`. |
+| Orbital render load (Low, `?quality=low&debug=stats`) | Measured draw calls 66–86 and triangles 10,544–12,214 across the four stages and reveal (headless software-GL run reporting 60 fps at 864×540 internal). Not a visible-GPU benchmark. |
+| Long single-session campaign re-run after Phase 3 | The script cleared chapters 0–3 and reached BREAKING ATMOSPHERE stage 2 (cloud deck, `14-cloud-deck.png`), then timed out after 200 s waiting for the 32 km climb under headless software rendering. The handoff test above covers the changed transition logic separately. |
+
+**Not verified on this branch:** visible-window GPU performance (all fps/call figures are headless smoke), pointer-lock capture, fullscreen transitions, real phones/tablets, Firefox/Safari/Edge separately, long-session memory profiling, real audio output. The Cyborg avatar's layered procedural animation was inspected by screenshot/telemetry (idle/run/aim/rear/weapon views) but not frame-by-frame audited in a visible browser.
+
 ## Phase 2A · browser checks
 
 **Final local checks passed.** 371 validator checks, 56 Node tests and a successful Vite production build. Vite warned about the 834.72 kB minified JavaScript chunk (220.70 kB gzip). Pages still serves docs directly. The static subpath test recorded 54.0 / 49.0 / 28.67 average headless FPS at Low / Medium / High. Focused visible Low averaged 49.95 FPS. See PERFORMANCE_BUDGET.md for frame-time spikes and measurement limits.

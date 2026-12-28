@@ -1,5 +1,25 @@
 # Performance Budget
 
+## Phase 2B.14 / Phase 3 measurements (2026-12-28, headless Chrome, Low tier)
+
+Measured on the baseline laptop with the Vite dev server, `?quality=low&debug=stats`, 1440×900 CSS px, internal frame 864×540, after one frame with `renderer.info` reset at frame start (calls/triangles include HUD-adjacent game scene only). Treat as headless smoke counters, not a visible-GPU benchmark.
+
+| Scene | Draw calls | Triangles | Notes |
+| --- | ---: | ---: | --- |
+| Chapter 0 FIRST CONTACT — before 2B.14 | 72 | 44,810 | Phase 2B.13 sample |
+| Chapter 0 FIRST CONTACT — after 2B.14 | 76 | 48,942 | +6 stalls, boards, skybridges, rings, towers |
+| Chapter 1 BLACKOUT — before / after | 57 → 59 | 29,652 → 32,984 | +4 holo pillars, common expansion |
+| Chapter 2 FALLEN DISTRICT — before / after | 66 → 71 | 29,626 → 32,668 | common expansion |
+| Chapter 3 LAST LAUNCH — before / after | 84 → 89 | 31,628 → 34,964 | +4 holo pillars, common expansion |
+| ORBITAL INTERCEPT — stage 0 approach | 66 | 10,544 | cockpit view, no carrier visible |
+| ORBITAL INTERCEPT — stage 0–1 combat | 71–79 | 11,116–11,538 | interceptor + carrier + effects |
+| ORBITAL INTERCEPT — stage 2 shield nodes | 78–81 | 11,616–11,710 | carrier bow; nodes |
+| ORBITAL INTERCEPT — stage 3 core + reveal | 73–86 | 11,284–12,214 | detonation bursts |
+
+**Cyborg avatar payload:** `docs/assets/avatars/cyborg/cyborg.gltf` 58 kB, `cyborg.bin` ~1.83 MB, 13 WebP maps; total ~2.9 MB on disk, fetched only when the avatar is selected. In the viewer the loaded model reports 23 meshes, 53,995 triangles and 65 bones. AEGIS-7 remains the default avatar, so this cost is opt-in.
+
+**FPS caveat:** the headless orbital runs reported 60 fps at Low/864×540 in the telemetry, and city frames reported 54–60 fps, but these are single-session headless software-GL samples on the dev server, not frame-time distributions, and do not replace the Phase 2B visible-browser benchmark item in `KNOWN_ISSUES.md`.
+
 ## 0.3.0 · static subpath measurements
 
 | Tier | Buffer | Mean FPS | Median FPS | 1% low | Frame ms p50 / p95 / p99 | Calls min / mean / max | Peak triangles | Geometries / textures | Ready ms |

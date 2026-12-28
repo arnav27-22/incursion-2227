@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added — Phase 2B.10–2B.15 and Phase 3 (local review branch `phase-2b-city-flight`)
+
+- **Expanded procedural city** (`CityExpansion.js`): neon facade boards/blades, overhead skybridges, animated rooftop holo rings, 12 deeper distant towers, chapter 0 street stalls and chapter 1/3 holo pillars, all original canvas/primitive content and batched or spun through existing lists. CityRig 2.1 was inspected and not bundled (see `THIRD_PARTY_LICENSES.md`).
+- **Security Cyborg optional avatar** (Settings → Avatar): repacked glTF (`docs/assets/avatars/cyborg/`, CC BY 4.0 by fletcherkinnear) plus vendored Three.js r188 `GLTFLoader`, `BufferGeometryUtils` and `SkeletonUtils` (MIT), `CyborgModel.js` loader/animator, `CharacterViewer`/`GameSession`/`Arsenal.Gear` avatar switching with weapon pods and primary-weapon visibility. AEGIS-7 remains the default; load failure falls back with a warning. Credits and Settings hint updated; `.ccAvatar` files not used.
+- **ORBITAL INTERCEPT — chapter 6 orbital combat** (`OrbitalRules.js`, `OrbitalSession.js`, `Campaign.js`, `Settings.js`, `App.js`, `PreviewUI.js`): four-stage low-orbit mission (interceptor picket waves, two carrier shield nodes, exposed carrier core; 8 targets), fixed-step re-use of flight physics, STRATOS-X1, sky/planet and `FlightWorld`, carrier turrets, lock/guided shot, shield, chase/cockpit views, checkpoints, orbital HUD/objective copy, defeat/retry and "CARRIER DESTROYED" finale. BREAKING ATMOSPHERE victory now transitions into chapter 5; completing it marks the campaign complete. `LIMITS`/`CHAPTERS`/`progress`/`recordVictory`/`sectorId` extended; `v1` save/settings keys unchanged.
+- **Result screen labels** are chapter-aware (`Targets destroyed` / `Hostiles destroyed` / `Drones destroyed`).
+- **Tests/tooling:** `tests/orbital.test.mjs` (5 tests), campaign test extended to 6 chapters, `tests/gameplay.test.mjs` gained a Settings avatar sanitise/parse case, validator required files extended; 74 tests and 523 checks.
+
+### Changed / Fixed
+
+- `Campaign.progress`/`recordVictory` unlock chain generalised beyond the old 5-chapter/4-unlock assumptions; `Settings.sanitizeCheckpoint` derives 420 km altitude for chapter 5 checkpoints.
+- `App._handleResult` transition condition uses `chapter < CHAPTERS.length - 1` and passes session `totalEnemies` to the results panel.
+- Earlier 2B.10–2B.13 flight inputs, STRATOS-X1, aircraft-local scenery, flight gates, synthesized flight audio, menu progression and aircraft inspection remain as documented below.
+
 ## [0.3.0] — Phase 2A review candidate
 
 - Revised AEGIS-7, VK-7, drone visuals, district, lighting, sky, title scene, inspection and effects.

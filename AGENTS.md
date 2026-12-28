@@ -1,8 +1,8 @@
 # AGENTS.md
 
-## Phase 2B · city and atmospheric flight
+## Phase 2B.14–2B.15 / Phase 3 · local review branch (`phase-2b-city-flight`)
 
-Approved for local review. Extend FIRST CONTACT through BLACKOUT, FALLEN DISTRICT, LAST LAUNCH and BREAKING ATMOSPHERE. Full orbital combat and planetary collision remain out of scope. Prior phase sections are historical.
+Local review branch, not promoted to `main`, not submitted to the competition. It now carries six chapters: FIRST CONTACT, BLACKOUT, FALLEN DISTRICT, LAST LAUNCH, BREAKING ATMOSPHERE and the Phase 3 orbital combat mission ORBITAL INTERCEPT, plus the procedural city expansion (`CityExpansion.js`) and the optional Security Cyborg glTF avatar with vendored Three.js addons. Planetary collision, free-flight orbital sandbox, additional orbital missions and final art remain out of scope. `STATUS.md`, `reports/phase-2b/README.md` and `reports/phase-3/README.md` hold the verified results and caveats. Prior phase sections are historical.
 
 Operating instructions for AI coding agents and automation working on **INCURSION 2227**.
 
@@ -15,7 +15,7 @@ The creator approved 0.3.0 graphics and game feel changes to FIRST CONTACT. Use 
 - **Game:** INCURSION 2227 — a cinematic, third-person, browser-based 3D sci-fi action game.
 - **Creator:** Arnav Pagare.
 - **Target competition:** Astra 6.3 Game Builders Challenge. Registration, eligibility, deadlines and submission are the creator's responsibility.
-- **Current status:** Phase 1 — the first playable third-person combat mission, *FIRST CONTACT* (menu, 3-wave mission, 8 drones, HUD, defeat/victory/retry, settings/save, touch controls, synthesized audio), on the Phase 0 foundation. There is **no campaign, orbital combat, melee, backend or multiplayer** and **no competition submission** yet.
+- **Current status:** Local review branch `phase-2b-city-flight` — six-chapter campaign (FIRST CONTACT → ORBITAL INTERCEPT) with enemy roster, weapons, ATLAS-9 boss, STRATOS-X1 atmospheric flight, orbital combat, optional Security Cyborg avatar and expanded procedural city. `main` / GitHub Pages still reflect the earlier release. There is **no planetary collision, melee, backend or multiplayer** and **no competition submission** yet.
 - **Source repository:** <https://github.com/arnav27-22/incursion-2227>
 - **Published preview:** <https://arnav27-22.github.io/incursion-2227/> (served from `main` → `/docs`).
 
@@ -66,8 +66,8 @@ Run all commands from the repository root in PowerShell, Bash or equivalent.
 | --- | --- |
 | `npm install` | Install the two pinned dependencies from `package-lock.json` (use `npm ci` for clean installs). |
 | `npm run dev` | Start Vite on `http://127.0.0.1:5173` with `docs/` as root. |
-| `npm run validate` | Run `tools/validate.mjs`: required files, pins, JS syntax, local references, gameplay markup hooks/copy, Pages readiness, secret-pattern scan (342 checks). |
-| `npm test` | Run Node's built-in test runner on `tests/quality.test.mjs`, `tests/noise.test.mjs` and `tests/gameplay.test.mjs` (48 tests). |
+| `npm run validate` | Run `tools/validate.mjs`: required files, pins, JS syntax, local references, gameplay markup hooks/copy, Pages readiness, secret-pattern scan (523 checks). |
+| `npm test` | Run Node's built-in test runner on `tests/quality.test.mjs`, `tests/noise.test.mjs`, `tests/gameplay.test.mjs`, `tests/combat-art.test.mjs`, `tests/phase2a.test.mjs`, `tests/campaign.test.mjs`, `tests/flight.test.mjs` and `tests/orbital.test.mjs` (74 tests). |
 | `npm run check` | `validate` followed by `test`. |
 | `npm run build` | Vite production sanity build into `dist/` (ignored, not deployed). |
 | `npm run preview` | Serve the `dist/` build locally on `http://127.0.0.1:4173` after `npm run build`. |

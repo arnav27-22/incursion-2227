@@ -1,6 +1,10 @@
 # Roadmap
 
-## Phase 2B · city and atmospheric flight
+## Phase 3 · orbital combat chapter (implemented on local review branch)
+
+**Branch `phase-2b-city-flight` — local review only, not promoted to `main`, not submitted.** On top of Phase 2B (city, enemy roster, weapons, boss and atmospheric flight), the branch now includes chapter 6 **ORBITAL INTERCEPT** (`OrbitalRules.js`, `OrbitalSession.js`), the optional CC BY 4.0 Security Cyborg glTF avatar with vendored Three.js addons, and a procedural city-density pass (`CityExpansion.js`). The campaign is playable end to end across six chapters: FIRST CONTACT → BLACKOUT → FALLEN DISTRICT → LAST LAUNCH → BREAKING ATMOSPHERE → ORBITAL INTERCEPT. Remaining out of scope: planetary collision, free-flight/sandbox orbital mode, additional orbital missions, story cinematics, a final AEGIS-7 GLB, real-device/visible-GPU performance sign-off and competition submission (creator-owned).
+
+## Phase 2B · city and atmospheric flight (historical scope note)
 
 Approved for local review. Extend FIRST CONTACT through BLACKOUT, FALLEN DISTRICT, LAST LAUNCH and BREAKING ATMOSPHERE. Full orbital combat and planetary collision remain out of scope. Prior phase sections are historical.
 
@@ -18,8 +22,8 @@ This roadmap is a **plan**, not a record of completed work. Phases 0 and 1 are i
 | --- | --- | --- | --- |
 | 0 | Foundation preview | **Complete** (2026-12-27) | Reliable browser/WebGL2 foundation, fallback, tooling, documentation and Pages delivery. |
 | 1 | First playable 3D combat mission | **Complete** (2026-12-27) | Main menu, *FIRST CONTACT* mission (3 waves, 8 drones), third-person AEGIS-7 combat, HUD, pause/victory/defeat/retry, settings and save, touch controls, synthesized audio and honest Canvas 2D gate. |
-| 2 | Two-domain vertical slice | **Next — not started** | A short ground mission that transitions into a bounded orbital combat segment with the same character and save/settings. |
-| 3 | Campaign content | Planned | Story missions, enemy variety, progression, final original AEGIS-7 GLB, audio identity and narrative presentation. |
+| 2 | Two-domain vertical slice | **Implemented on local review branch** (Phase 2B; not promoted to `main`) | Six-chapter campaign from FIRST CONTACT through BREAKING ATMOSPHERE, with enemy roster, weapons, boss, aircraft and optional Cyborg avatar. |
+| 3 | Orbital combat / campaign content | **Orbital chapter implemented on review branch**; broader campaign content planned | ORBITAL INTERCEPT chapter 6 (interceptors, shield nodes, carrier core) with checkpoints and finale; story missions, final original AEGIS-7 GLB, audio identity and narrative presentation still planned. |
 | 4 | Polish and accessibility | Planned | Performance validation on real low-end hardware, accessibility, game feel, balance, bug fixing and content freeze. |
 | 5 | Competition release | Planned | Rules compliance, submission package, final QA, submission performed by the creator. |
 

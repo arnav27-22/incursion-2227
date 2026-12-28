@@ -4,6 +4,14 @@
 
 All figures below come from GitHub REST metadata, release metadata, README inspection and npm registry metadata on 2026-12-27 unless marked otherwise. Star counts and release tags are point-in-time facts and will drift. "Unpacked size" is npm registry metadata (approximate install size before deduplication), not a browser bundle measurement. None of the research-only projects are installed, executed or vendored.
 
+## Branch additions (2026-12-28, `phase-2b-city-flight`)
+
+**No npm package was added; exact pins remain `three@0.188.0` and `vite@8.4.6`.**
+
+- **Vendored Three.js r188 addons (MIT):** `GLTFLoader.js`, `BufferGeometryUtils.js` and `SkeletonUtils.js` copied from the pinned `node_modules/three/examples/jsm/` into `docs/vendor/three/addons/{loaders,utils}/`; import specifiers re-pointed to the local `three.module.min.js`, MIT banner prepended, licence text in `LICENSE.three.txt`. Size roughly 180 KB combined source; licence recorded in `THIRD_PARTY_LICENSES.md`.
+- **Security Cyborg glTF asset (CC BY 4.0, fletcherkinnear on Sketchfab):** repacked by the creator's supplied archive into `docs/assets/avatars/cyborg/` (~2.9 MB, on-demand load). Attribution recorded in `CREDITS.md` and `THIRD_PARTY_LICENSES.md`.
+- **CityRig 2.1:** inspected and rejected for bundling (Cinema 4D-only files, GFX-HUB non-redistribution licence, no browser-loadable mesh). Not present in the repository or `docs/`. Procedural alternatives are original project code.
+
 ## 1. Adopted now
 
 | Package | Pin | Role | Licence | Size / footprint | Why adopted |

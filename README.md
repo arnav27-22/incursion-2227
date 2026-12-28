@@ -4,7 +4,9 @@
 
 Created by **Arnav Pagare** for the **Astra 6.3 Game Builders Challenge**.
 
-> **Phase 1 status:** the repository now contains the **first playable third-person combat mission, *FIRST CONTACT***, built on the Phase 0 rendering foundation. It is **not** the competition entry: there is no campaign, orbital combat, melee, backend, multiplayer or submission. Character, enemy, city and audio content are original Phase 1 procedural runtime content, not final production assets. Nothing has been submitted to the competition.
+> **Review branch status (`phase-2b-city-flight`):** this branch carries a six-chapter local-review campaign — FIRST CONTACT → BLACKOUT → FALLEN DISTRICT → LAST LAUNCH → BREAKING ATMOSPHERE → ORBITAL INTERCEPT — with enemy roster, five weapons, ATLAS-9 boss, STRATOS-X1 flight, orbital combat, an expanded procedural city and an optional Security Cyborg glTF avatar (CC BY 4.0, off by default). It is **not** promoted to `main`, **not** the competition entry and has **not** been submitted. There is no planetary collision, melee, backend or multiplayer. Evidence and caveats: `STATUS.md`, `reports/phase-2b/README.md`, `reports/phase-3/README.md`. The note below describes the published Phase 1 `main` build.
+>
+> **Phase 1 status (live on `main`):** the repository contains the **first playable third-person combat mission, *FIRST CONTACT***, built on the Phase 0 rendering foundation. Character, enemy, city and audio content are original procedural runtime content, not final production assets.
 
 [![Validation](https://github.com/arnav27-22/incursion-2227/actions/workflows/validation.yml/badge.svg?branch=main)](https://github.com/arnav27-22/incursion-2227/actions/workflows/validation.yml)
 [![Live preview](https://img.shields.io/badge/preview-GitHub%20Pages-ff7a1a)](https://arnav27-22.github.io/incursion-2227/)

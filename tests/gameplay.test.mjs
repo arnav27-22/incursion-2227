@@ -809,6 +809,17 @@ test('settings are sanitized: clamped numbers, known quality tiers, safe boolean
   }
 });
 
+test('avatar choice defaults to AEGIS-7 and only accepts known avatar ids', () => {
+  assert.equal(DEFAULT_SETTINGS.avatar, 'aegis');
+  assert.equal(sanitizeSettings({}).avatar, 'aegis');
+  assert.equal(sanitizeSettings({ avatar: 'cyborg' }).avatar, 'cyborg');
+  assert.equal(sanitizeSettings({ avatar: 'aegis' }).avatar, 'aegis');
+  assert.equal(sanitizeSettings({ avatar: 'unknown-model' }).avatar, 'aegis');
+  assert.equal(sanitizeSettings({ avatar: 42 }).avatar, 'aegis');
+  const roundTrip = parseSettings(JSON.stringify({ version: 1, avatar: 'cyborg' }));
+  assert.equal(roundTrip.avatar, 'cyborg');
+});
+
 test('corrupted or future-version settings fall back to defaults', () => {
   assert.equal(parseSettings('{not json').quality, 'auto');
   assert.equal(parseSettings('"a string"').masterVolume, 0.8);

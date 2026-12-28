@@ -1,5 +1,14 @@
 # Known Issues
 
+## Phase 2B.14 / 2B.15 / Phase 3 review notes (branch `phase-2b-city-flight`)
+
+- **CityRig 2.1 is not loaded or bundled.** The supplied archive contains only Cinema 4D project files (`Octane`, `Redshift`, `Standard` `.c4d`), texture maps and a GFX-HUB `License.txt` that forbids redistribution/sale; there is no browser-loadable mesh. The archive is not in `docs/` and no CityRig geometry or textures were copied. The district expansion (`CityExpansion.js`) is original procedural work inspired by the dense-neon direction. Importing CityRig visually would require the creator to export a licensed FBX/glTF from Cinema 4D and confirm the licence permits web redistribution.
+- **Security Cyborg avatar is optional and has caveats.** AEGIS-7 remains the default. The Cyborg glTF/bin/WebP payload is ~2.9 MB and loads asynchronously on selection (a few seconds under software GL; a console warning is logged on failure and AEGIS-7 is kept). The supplied `.ccAvatar` (Reallusion binary) and FBX are unused. The supplied Mixamo `Take 001` clip is supplemented by `CyborgAnimator`'s procedural layer; poses were verified by screenshot, not by a frame-by-frame rig audit, and minor grip/holster intersections may exist. Attribution (CC BY 4.0, fletcherkinnear on Sketchfab) is in Credits, `CREDITS.md` and `THIRD_PARTY_LICENSES.md`.
+- **ORBITAL INTERCEPT is one mission, not a full orbital mode.** Chapter 6 is a fixed-step mission on the existing flight physics/sky/`FlightWorld` with procedural interceptors, carrier, shield nodes and core. There is no free-flight sandbox, planetary collision, orbital docking, multi-mission orbital campaign or multiplayer. The interceptor/carrier are primitive-geometry builds, not final art.
+- **Headless-only evidence on this branch.** City (76 / 59 / 71 / 89 draw calls), orbital (66–86 draw calls) and Cyborg checks ran in headless Chrome with software/ANGLE rendering; no visible-window GPU benchmark, pointer-lock, fullscreen or real-device pass was performed. The long single-session campaign re-run after Phase 3 reached the flight cloud deck and timed out on the 32 km climb under headless throttling; the flight→orbital handoff was verified separately from a stage-2 flight checkpoint.
+- **Low tier remains above the approximate 60-call goal** in chapter 0/2/3 after the city expansion (76 / 71 / 89 draw calls); the added signs, skybridges and deeper towers cost ~3–7 calls and 3–4k triangles per chapter.
+- **Result copy/stat labels** are chapter-aware, but the orbital result still labels the counters as "Targets destroyed" and uses the same layout as ground missions; there is no separate orbital debrief screen.
+
 ## 0.3.0 review notes
 
 - The procedural suit and city are stylized. Some arm poses clip the stock or leave gaps around the grip. Foliage and traffic remain simplified. The planets use procedural landmasses, not geographic Earth imagery.

@@ -1,6 +1,6 @@
 # Game Design
 
-> **Status: Phase 1 implemented; campaign and orbital sections are proposals.** *FIRST CONTACT* — the playable mission described in §3.1 and §6.1 — exists in code (`docs/js/game/`) and is verified in `STATUS.md` and `TESTING.md`. Everything else in this document (campaign missions, orbital mode, melee, additional enemies, progression) is planned and must not be described as implemented until code, tests and `STATUS.md` say so.
+> **Status: local review branch `phase-2b-city-flight`.** Implemented: six-chapter campaign — FIRST CONTACT, BLACKOUT, FALLEN DISTRICT, LAST LAUNCH, BREAKING ATMOSPHERE and ORBITAL INTERCEPT (Phase 3 orbital combat: interceptor picket waves, two carrier shield nodes and the carrier core across four checkpointed stages). The optional Security Cyborg glTF avatar and an expanded procedural city are also on the branch. Verified results and caveats are in `STATUS.md`, `TESTING.md`, `reports/phase-2b/README.md` and `reports/phase-3/README.md`. Remaining sections of this document (story missions, planetary collision, free-flight orbital sandbox, melee, final art) are still proposals and must not be described as implemented until code, tests and `STATUS.md` say so.
 
 ## 1. High concept
 
