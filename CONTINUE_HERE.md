@@ -1,6 +1,6 @@
 # Campaign integration handoff
 
-Branch phase-2b-city-flight (local review, pushed to origin on this branch only; main and GitHub Pages untouched). Review MASTER_PROGRESS.md and reports/final/README.md before editing. The current build has 13 chapters. Validation passed 673 checks and 101 Node tests, with a successful Vite production build and the existing large-bundle advisory.
+Branch phase-2b-city-flight, promoted to main on 2026-12-29 at the creator's direction and live at https://arnav27-22.github.io/incursion-2227/ . Review MASTER_PROGRESS.md and reports/final/README.md before editing. The current build has 13 chapters. Validation passed 673 checks and 101 Node tests, with a successful Vite production build and the existing large-bundle advisory. Live-site headless verification passed menu, settings, pause/resume, Continue, all 13 chapters and combat input with no console or page errors.
 
 Current work spans docs/js/game, core/App, UI, styles, tests, campaign reports and documentation. Follow git log and git show --stat for exact paths. Preserve the v1 keys, existing chapter IDs, Cyborg credit, local coastline mask and private reference exclusion.
 
@@ -12,6 +12,6 @@ Remaining work, in order:
 2. Visible-GPU tier benchmarks (low/medium/high) with the new convoy, escort, relay and walker units; the refreshed headless Low sweep is diagnostic only and was noisy because a desktop browser was open. Update review-low/medium/high screenshots if the UI changed.
 3. Re-capture the review-* screenshot set so it reflects the new horizon, walker collars and outcome radio if a full visual comparison pass is wanted.
 4. Real-device touch and gamepad testing, pointer lock, fullscreen, hidden-tab behaviour.
-5. Close RELEASE_CHECKLIST.md (remaining items are creator/device gates), then confirm Pages settings and release approval. Do not publish or submit from an agent session.
+5. Close RELEASE_CHECKLIST.md (remaining items are creator/device gates) and obtain release sign-off. Pages is live from `main`; do not submit to the competition from an agent session.
 
 Optional implementation candidates from earlier planning remain open: deeper ship component damage, broader accessibility input coverage, customization and richer city recovery. None are required for the review build.

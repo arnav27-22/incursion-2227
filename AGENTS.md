@@ -2,13 +2,13 @@
 
 ## Phase 3–6 local review
 
-Use MASTER_PROGRESS.md and CONTINUE_HERE.md for current work. The creator approved Phase 3–6 implementation. Keep all changes local to phase-2b-city-flight pending review. Retain the privacy, licensing, testing and deployment rules below. Earlier phase gates and counts describe past milestones.
+Use MASTER_PROGRESS.md and CONTINUE_HERE.md for current work. The creator approved Phase 3–6 implementation and, on 2026-12-29, directed promotion of the thirteen-chapter build to `main`; GitHub Pages successfully deployed it at <https://arnav27-22.github.io/incursion-2227/>. Retain the privacy, licensing, testing and deployment rules below. Earlier phase gates and counts describe past milestones.
 
 Earlier milestone notes follow.
 
 ## Phase 2B.14–2B.15 / Phase 3 · local review branch (`phase-2b-city-flight`)
 
-Local review branch, not promoted to `main`, not submitted to the competition. It now carries six chapters: FIRST CONTACT, BLACKOUT, FALLEN DISTRICT, LAST LAUNCH, BREAKING ATMOSPHERE and the Phase 3 orbital combat mission ORBITAL INTERCEPT, plus the procedural city expansion (`CityExpansion.js`) and the optional Security Cyborg glTF avatar with vendored Three.js addons. Planetary collision, free-flight orbital sandbox, additional orbital missions and final art remain out of scope. `STATUS.md`, `reports/phase-2b/README.md` and `reports/phase-3/README.md` hold the verified results and caveats. Prior phase sections are historical.
+Promoted from the local review branch to `main` on 2026-12-29 at the creator's direction; not submitted to the competition. It carries six chapters from Phase 2B.14–2B.15 / Phase 3 — FIRST CONTACT, BLACKOUT, FALLEN DISTRICT, LAST LAUNCH, BREAKING ATMOSPHERE and ORBITAL INTERCEPT — plus the procedural city expansion (`CityExpansion.js`) and the optional Security Cyborg glTF avatar with vendored Three.js addons; later work added the remaining chapters (see STATUS.md). Final art remains out of scope for this note. `STATUS.md`, `reports/phase-2b/README.md` and `reports/phase-3/README.md` hold the verified results and caveats. Prior phase sections are historical.
 
 Operating instructions for AI coding agents and automation working on **INCURSION 2227**.
 
