@@ -86,6 +86,7 @@ export class MissionState {
     this.waveIndex = 0;
     this.elapsed = 0;
     this.enemiesDefeated = 0;
+    this.reinforcements = 0;
     this.defeatedScore = 0;
     this.state = 'active';
     this.waveJustChanged = false;
@@ -104,7 +105,7 @@ export class MissionState {
   }
 
   get totalEnemies() {
-    return totalEnemiesInWaves(this.waves);
+    return totalEnemiesInWaves(this.waves) + (this.reinforcements || 0);
   }
 
   get isVictory() {

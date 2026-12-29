@@ -2,7 +2,9 @@
 
 ## Thirteen-chapter campaign review
 
-Validation, test, check and build were run separately. 663 checks and 96 tests passed. Vite built with a chunk-size advisory. [Browser scenarios and limitations](reports/final/README.md) cover accelerated progression, Low frame samples and separate checks of input, saves, context restoration and fallback. Open manual checks are in RELEASE_CHECKLIST.md.
+Validation, test, check and build were run separately. Latest review follow-up: validation passes **673 checks**, **101 Node tests** pass (including `tests/convoy.test.mjs` and `tests/future.test.mjs`), and the Vite production build passes with the same chunk-size advisory. [Browser scenarios and limitations](reports/final/README.md) cover accelerated progression, the refreshed 21-row Low headless frame sweep and separate checks of input, saves, context restoration and fallback. Open manual checks are in RELEASE_CHECKLIST.md.
+
+Review follow-up verified in headless Chrome (Low tier, 1440 × 900, dev server): GHOST PROTOCOL frame profiling before/after the walker cache (p99 67 → 49 ms in the fine probe; 446 ms in the older sweep), refreshed all-chapter sweep with stable geometry counts on re-entry, and fresh ORBITAL INTERCEPT / ECLIPSE LINE captures showing the revised lower horizon. Details and caveats (desktop browser open during the sweep, headless renderer only) are in reports/final/README.md. Manual play, visible-GPU tiers, pointer lock/fullscreen and real touch/gamepad remain unverified here.
 
 ## Phase 2B / Phase 3 — local review branch checks (2026-12-28)
 

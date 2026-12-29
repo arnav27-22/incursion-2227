@@ -382,7 +382,7 @@ export class StabiliseSession {
     const c = this.camera, root = this.plane.root;
     const power = (f.ignition / 3) * (f.boost ? 1.6 : 0.3 + f.speed / 440);
     root.rotation.set(-f.pitch, this.heading, -f.bank, 'YXZ');
-    this.plane.pose(f.gear, 0, power, f.bank);
+    this.plane.pose(f.gear, 0, power, f.bank, f, this.fireCd || 0);
     if (this.cockpit) this.eye.set(0, 1.29, 2.17).applyQuaternion(root.quaternion);
     else {
       this.eye.set(0, 3.8, -15).applyQuaternion(root.quaternion);

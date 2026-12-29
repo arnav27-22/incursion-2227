@@ -155,6 +155,7 @@ export class OrbitalSession {
   reset(cp) {
     const stage = clamp(Number.isInteger(cp?.waveIndex) ? cp.waveIndex : 0, 0, ORBIT_STAGE_COUNT - 1);
     const state = orbitalState(stage, { health: cp?.health ?? 100, savedKills: cp?.enemiesDefeated ?? 0 });
+    this.relay = { range:180, progress:0, online:stage > 1 };
     this.f = state;
     this.f.hull = Math.max(65, Number(cp?.health) || 100);
     this.kills = state.kills;
@@ -357,6 +358,15 @@ export class OrbitalSession {
       c.missile = this.pendingMissile; this.pendingMissile = false;
       this.combat(step, c);
       if (!f.hull) { this.finish(false); break; }
+      if (f.stage === 1 && this.kills >= ORBIT_KILL_GOALS[1] && !this.relay.online) {
+        const relay = this.relay;
+        relay.range = Math.max(35, relay.range - f.speed * step * .16);
+        if (relay.range <= 60 && (k.has('KeyT') || c.fire)) relay.progress += step;
+        if (relay.progress < 2) continue;
+        relay.online = true;
+        this.audio?.playTerminal();
+        this.onRadio?.({who:'RELAY 06',text:'Signal restored. We see another Earth beyond the carrier.'});
+      }
       if (orbitalStageComplete(f.stage, this.kills, this.coresDestroyed)) {
         if (f.stage < ORBIT_STAGE_COUNT - 1) {
           f.stage++;
@@ -375,7 +385,7 @@ export class OrbitalSession {
     const f = this.f, c = this.camera, root = this.plane.root;
     const power = f.ignition / 3 * (f.boost ? 1.6 : 0.3 + f.speed / 440);
     root.rotation.set(-f.pitch, 0, -f.bank, 'YXZ');
-    this.plane.pose(f.gear, 0, power, f.bank);
+    this.plane.pose(f.gear, 0, power, f.bank, f, this.fireCd || 0);
     this.eye.set(0, 1.29, 2.17);
     if (!this.cockpit) this.eye.set(0, 4.1, -16);
     this.eye.applyQuaternion(root.quaternion);
@@ -422,6 +432,11 @@ export class OrbitalSession {
     }
 
     this.world.present(f, this.time, this.reducedMotion);
+    const station = this.world.stations.children[0];
+    const linking = f.stage === 1 && this.kills >= ORBIT_KILL_GOALS[1];
+    if (linking) station.position.set(-9, 5, this.relay.range);
+    else station.position.set(-42,1,128);
+    station.material.emissive.setHex(this.relay.online ? 0x0a664d : linking ? 0x963717 : 0);
     this.sky.update(this.reducedMotion ? 0 : this.time);
 
     // Sustained secondary detonations while the carrier breaks apart.
@@ -474,6 +489,10 @@ export class OrbitalSession {
     const remaining = orbitalRemaining(this.kills, this.coresDestroyed);
     let objective;
     if (this.reveal) objective = 'Carrier core detonated · Stand clear';
+    else if (f.stage === 1 && this.kills >= ORBIT_KILL_GOALS[1]) {
+      objective = this.relay.range > 60 ? 'Reach Relay 06 · '+Math.ceil(this.relay.range)+' m'
+        : 'Restore comms · Hold T or fire · '+Math.floor(this.relay.progress*50)+'%';
+    }
     else if (f.stage <= 1) {
       objective = this.enemy.visible
         ? (this.lock === 1 ? 'Locked · Fire or Q missile' : 'Hold the fighter in the reticle to lock')

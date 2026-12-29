@@ -2,7 +2,7 @@
 
 ## Phase 3–6 local review
 
-See reports/final/frames.json for headless Low startup samples. Each sample contains 45 frame intervals. Ground scenes showed long outliers, including GHOST PROTOCOL. These are diagnostic samples only. Keep the sustained targets and real-device gates open.
+The refreshed sweep in reports/final/frames.json (21 rows, 45 intervals after a 2.5 s settle) was recorded after the walker geometry cache, lower-horizon revision and convoy/escort/relay/walker additions. No page errors or horizontal overflow. Steady-state medians were 16.6–17.6 ms, but the run was noisy because a desktop browser was also open on the target laptop: GHOST PROTOCOL read 52.9 mean / 33.3 ms p95 / 33.8 ms p99 (43.5 / 45.6 / 65 ms in an earlier pass; 34.3 / 59 / 446 ms previously), NEON CITADEL control read 41.4 / 50.4 / 66.4 ms, and re-entering FIRST CONTACT kept 120–121 geometries and 22–23 textures. The walker geometry cache (per-type merged geometry plus prewarmWalkerTypes() at GameSession load) is the change behind the GHOST PROTOCOL improvement. These are diagnostic headless samples only; keep the sustained targets and real-device gates open.
 
 Earlier milestone notes follow.
 

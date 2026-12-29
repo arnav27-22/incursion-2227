@@ -95,12 +95,27 @@ export class Stratos {
       const flap=attach(this.root,new T.BoxGeometry(2.32,.12,.43),'tile',side*4.88,0,-4.28);
       this.flaps.push(flap);
     }
+    // Flush panels hinge out during weapon cycling. A scorched panel and
+    // asymmetric exhaust communicate damage without a particle emitter.
+    this.doors = [-1,1].map(side=>attach(this.root,new T.BoxGeometry(.5,.06,1.9),'alloy',side*1.92,.18,-2));
+    this.scorch=attach(this.root,new T.BoxGeometry(1.5,.07,.86),'dark',-3.26,.17,-3.27);
+    this.scorch.rotation.y=.18;
+    this.scorch.visible=false;
     this.pose(1,0,0);
   }
-  pose(gear,open,power,roll=0){
+  pose(gear,open,power,roll=0,flight=null,cycling=0){
+    const hp = flight?.hull ?? 100;
+    const hit = flight?.impact || 0;
+    this.scorch.visible = hp < 55;
+    this.materials.tile.emissive.setHex(flight?.shieldOn ? 0x004459 : 0x962f09);
+    this.materials.tile.emissiveIntensity = hit*.58;
+    this.materials.signal.color.setHex(hp < 28 ? 0xff763a : 0x50e7ff);
+    this.doors[0].rotation.z = Math.min(1,cycling*9)*.94;
+    this.doors[1].rotation.z = -this.doors[0].rotation.z;
     this.canopy.rotation.x=-open*.84;
     for(const g of this.gear){g.rotation.x=(1-gear)*1.55;g.visible=gear>.08;}
     for(const p of this.plumes){p.visible=power>.02;p.scale.y=power*3;p.position.z=-5.5-power*1.5;}
+    if (hp < 28) this.plumes[0].scale.y *= .35;
     this.flaps[0].rotation.x=roll*.52;this.flaps[1].rotation.x=-roll*.52;
   }
   dispose(){

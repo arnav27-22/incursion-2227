@@ -53,7 +53,7 @@ export const SPACE_GUNS = Object.freeze(SPACE_WEAPONS.filter((weapon) => weapon.
 const GAUNTLET_STAGES = [
   { title: 'Viper screen', name: 'Break the Viper picket', brief: 'Digit1/2/3 pick Pulse, Rail or Arc. Hold fire on the reticle to lock.', enemies: ['VIPER', 'VIPER', 'VIPER'] },
   { title: 'Wraith crossfire', name: 'Destroy the Wraith flankers', brief: 'Wraiths weave across the bow. Bank with A/D and keep them in the reticle.', enemies: ['WRAITH', 'WRAITH', 'WRAITH'] },
-  { title: 'Bastion batteries', name: 'Silence the Bastion batteries', brief: 'Bastions hover at long range. Rail Lance and Q missiles crack their armour.', enemies: ['BASTION', 'BASTION'] },
+  { title: 'Bastion batteries', name: 'Silence the Bastion batteries', brief: 'Protect Helix. Shield the red bolts and break both Bastions with Rail and missiles.', enemies: ['BASTION', 'BASTION'] },
   { title: 'Reaper breakthrough', name: 'Break the Reaper picket', brief: 'A Reaper gunship leads two Vipers. Finish it to open the orbital lane.', enemies: ['REAPER', 'VIPER', 'VIPER'] },
 ];
 

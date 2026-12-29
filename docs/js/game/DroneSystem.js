@@ -148,13 +148,15 @@ export class DroneSystem {
     for (const enemy of wave.enemies) {
       const id = `d${wave.index + 1}-${this._nextId++}`;
       const brain = new DroneBrain({ type: enemy.type, id, repositionDir: this._nextId % 2 === 0 ? 1 : -1, hpScale: this.enemyHpScale });
-      const ground=['temporal','hunter','sentinel','titan','atlas','bulwark','nexus'].includes(enemy.type);
+      const ground=['spectre','stalker','architect','colossus','temporal','hunter','sentinel','titan','atlas','bulwark','nexus'].includes(enemy.type);
       const model = ground ? new Walker(enemy.type, { hpScale: this.enemyHpScale }) : new DroneModel(this.assets, enemy.type);
       if(enemy.type==='scout'){model.group.scale.setScalar(.69);model.radius*=.7;}
       const altitude = Number(enemy.y) || (ground ? model.scale*1.17 : 4.6);
       const drone = {
         id,
         type: enemy.type,
+        melee:['spectre','stalker','hunter','temporal'].includes(enemy.type),
+        repairTimer:1.5, ward:0,
         fixed:enemy.fixed, ground,
         from: enemy.from || 'unknown',
         brain,
@@ -209,7 +211,9 @@ export class DroneSystem {
       const t = raycastSphere(ox, oy, oz, dx, dy, dz, bestT, drone.x, drone.y, drone.z, drone.model.radius * 1.08);
       if (t !== null && t >= 0 && t < bestT) {
         bestT = t;
+        const facing = -dx*Math.sin(drone.yaw) - dz*Math.cos(drone.yaw);
         best = {
+          component: drone.model.guard ? (facing > .45 ? 'front' : facing < -.45 ? 'rear' : null) : null,
           drone,
           t,
           x: ox + dx * t,
@@ -257,6 +261,8 @@ export class DroneSystem {
       amount=boss.hit(component,amount);
       if(boss.phase!==phase)this._emit('stageBreak',{drone,phase:boss.phase});
     }
+    if (component === 'front' && drone.model.guard?.visible) amount *= .27;
+    if (component === 'rear' && drone.model.guard) amount *= 1.8;
     const result = drone.brain.takeDamage(amount, hitId);
     if (result.applied) {
       this._emit('enemyHit', {
@@ -475,6 +481,28 @@ export class DroneSystem {
       });
 
       const state = brain.state;
+      if (drone.type === 'architect') {
+        drone.ward = Math.max(0,drone.ward-step);
+        drone.repairTimer -= step*rate;
+        if (drone.repairTimer <= 0) {
+          drone.repairTimer = 5;
+          drone.ward = 2;
+          const ally = this.drones.find(d => d !== drone && d.alive && !d.model.guardian &&
+            d.brain.hp < d.brain.maxHp && Math.hypot(d.x-drone.x,d.z-drone.z)<22 &&
+            this._hasLineOfSight(drone.x,drone.y,drone.z,d.x,d.y,d.z));
+          if (ally) {
+            ally.brain.hp = Math.min(ally.brain.maxHp,ally.brain.hp+25);
+            this._emit('repair',{drone,ally});
+          }
+        }
+      }
+      if (drone.model.guard) drone.model.guard.visible = drone.type==='architect'
+        ? drone.ward>0 : state!=='telegraph' && state!=='damaged' && !drone.stun;
+      if (drone.type==='spectre') {
+        const hidden = state==='approach' || state==='reposition';
+        drone.model.glowMaterial.opacity = hidden ? .21 : 1;
+        drone.model.glowMaterial.depthWrite = !hidden;
+      }
       if (state === 'telegraph' && previousState !== state) this._emit('enemyAlert', { drone });
       const spec = drone.spec;
       const moveSpeed = spec.speed;
@@ -574,7 +602,7 @@ export class DroneSystem {
           if(len<best){best=len;vx=x;vz=z;}
         }
       }
-      if((drone.type==='hunter'||drone.type==='temporal') && state==='attack'){
+      if(drone.melee && state==='attack'){
         vx=dirX*10;vz=dirZ*10;
       }
       if(!drone.fixed)this._moveDrone(drone,vx*rate,vz*rate,step);
@@ -625,7 +653,7 @@ export class DroneSystem {
       drone.tiltX += (tiltTargetX - drone.tiltX) * tiltBlend;
 
       // Keep altitude stable; reinforced unit hovers a little higher.
-      const altitudeTarget = drone.ground ? drone.baseY+(state==='attack' && (drone.type==='hunter'||drone.type==='temporal') ? .9 : 0) : drone.baseY + (state === 'telegraph' ? 0.25 : 0) + (state === 'detect' ? 0.35 : 0);
+      const altitudeTarget = drone.ground ? drone.baseY+(state==='attack' && drone.melee ? .9 : 0) : drone.baseY + (state === 'telegraph' ? 0.25 : 0) + (state === 'detect' ? 0.35 : 0);
       drone.y += (altitudeTarget - drone.y) * (1 - Math.exp(-step * 3.5));
 
       // Sync model transform and visuals.
@@ -659,9 +687,14 @@ export class DroneSystem {
       }
 
       if (action === 'fire' && player.alive !== false && hasLOS) {
-        if((drone.type==='hunter'||drone.type==='temporal')){
+        if(drone.melee){
           if(distance<5)this._emit('playerHit',{x:player.x,y:chestY,z:player.z,amount:spec.attackDamage,originX:drone.x,originZ:drone.z});
-        }else this._spawnProjectile(drone, player);
+        }else {
+          this._spawnProjectile(drone, player);
+          if (drone.type==='colossus' && drone.model.guardian.phase > 0) {
+            this._spawnProjectile(drone,{...player,x:player.x + (drone.fireSide ? 2 : -2)});
+          }
+        }
       } else if (action === 'fire' && !hasLOS) {
         // Safety net: never fire through solid geometry even if LOS was lost
         // on the exact transition frame. Brain has already moved to attack.

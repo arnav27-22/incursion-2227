@@ -42,21 +42,21 @@ const neoMeridianB=[
     ['scout',2,-12],['scout',16,-12],['reaver',10,0]],'ambush'),
   objective('Silence Reaver patrol',-14,-12,'Two Reaver frames sweep the western plaza. Arc fire staggers them.',[
     ['reaver',-8,4],['reaver',-20,8],['temporal',0,12]]),
-  objective('Disable Bulwark shield wall',14,8,'A Bulwark anchors the shield wall. Break it from cover.',[
-    ['bulwark',14,20],['scout',4,14],['scout',22,12]],'ambush'),
+  objective('Disable Bulwark shield wall',14,8,'Flank the Bulwark and destroy its green Architect before it repairs the patrol.',[
+    ['bulwark',14,20],['architect',4,14],['stalker',22,12]],'ambush'),
   objective('Cut citadel broadcast',0,24,'Shut down the broadcast terminal atop the plaza dais.',[
-    ['sentinel',-8,32],['sentinel',8,32],['reaver',0,40]]),
+    ['sentinel',-8,32],['spectre',8,32],['reaver',0,40]]),
   objective('Reach NEXUS transit spire',0,47,'The spire lift leads into the citadel core.'),
 ];
 const neoCore=[
   objective('Trace ghost signal',-12,-26,'The ghost signal routes through the relay pylons. Clear the scouts.',[
     ['scout',-20,-12],['scout',-4,-12],['reaver',-12,0]],'ambush'),
-  objective('Purge relay phantoms',12,-10,'Reaver phantoms and a sentinel hold the eastern relay.',[
-    ['reaver',6,4],['reaver',18,2],['sentinel',12,-20]]),
+  objective('Purge relay phantoms',12,-10,'Watch for eyes in the shimmer. Eliminate the Architect to stop repairs.',[
+    ['spectre',6,4],['spectre',18,2],['architect',12,-20]]),
   objective('Destroy data core guard',0,12,'A Bulwark guards the data core. Flank its shield.',[
     ['bulwark',0,24],['temporal',-12,16],['hunter',12,16]],'ambush'),
-  objective('Collapse ghost tunnel',-14,30,'Overload the tunnel terminal to cut the signal.',[
-    ['reaver',-6,38],['reaver',8,38],['scout',-20,24],['scout',20,24]]),
+  objective('Collapse ghost tunnel',-14,30,'Overload the terminal. Break the amber nodes on the Colossus to expose its core.',[
+    ['colossus',-6,38],['reaver',8,38],['scout',-20,24],['stalker',20,24]]),
   objective('Reach citadel core lift',0,47,'The core lift is open. NEXUS PRIME waits above.'),
 ];
 const nexus=[

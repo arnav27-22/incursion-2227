@@ -2,7 +2,7 @@
 
 ## Phase 3–6 local review
 
-Recovered the thirteen-chapter working tree on top of ac509ac. Orbital modes, the staged ECLIPSE encounter, three-core incursion, scripted descent and NEXUS finale are implemented for review. See [progress](MASTER_PROGRESS.md) and [capture notes](reports/final/README.md). Uninterrupted campaign play and performance acceptance remain open.
+The relay, Helix escort, aircraft damage effects and additional future enemies are integrated for review. Recovered the thirteen-chapter working tree on top of ac509ac. Orbital modes, the staged ECLIPSE encounter, three-core incursion, scripted descent and NEXUS finale are implemented for review. The walker geometry cache removed the GHOST PROTOCOL wave-spawn hitch (headless p99 446 ms → 34–65 ms) and the lower planet horizon was revised into a broad arc verified in fresh headless ORBITAL INTERCEPT and ECLIPSE LINE captures. Validation passes 673 checks, 101 Node tests pass and the Vite build passes. See [progress](MASTER_PROGRESS.md), [capture notes](reports/final/README.md) and [release gates](RELEASE_CHECKLIST.md). Uninterrupted manual play, visible-GPU performance acceptance and release approval remain open.
 
 Earlier milestone notes follow.
 

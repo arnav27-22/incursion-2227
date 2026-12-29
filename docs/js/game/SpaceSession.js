@@ -15,6 +15,7 @@ import { fly, strike } from './FlightPhysics.js';
 import { startPoint } from './Campaign.js';
 import { clamp } from './Collision.js';
 import { FlightWorld } from './FlightWorld.js';
+import { energyTransport } from './Convoy.js';
 import { scaleIncoming, difficultySpec } from './Difficulty.js';
 import { radioLine, radioLines } from './Radio.js';
 import {
@@ -79,7 +80,9 @@ function buildEnemyMesh(type) {
       add(new T.TorusGeometry(0.95, 0.14, 6, 16), glow, s * 2.9, 0, 1.5, 0, Math.PI / 2);
       add(new T.SphereGeometry(0.34, 6, 5), glow, s * 2.9, 0, 2.2);
     }
-    add(new T.TorusGeometry(1.5, 0.12, 6, 20), glow, 0, 0, 2.1);
+    group.userData.shield = add(new T.SphereGeometry(4.3,16,10),
+      new T.MeshBasicMaterial({color:0x7cbdff, transparent:true, opacity:.22, depthWrite:false}),0,0,.4);
+    group.userData.turret = add(new T.TorusGeometry(1.5, 0.12, 6, 20), glow, 0, 0, 2.1);
   } else if (type === 'REAPER') {
     add(new T.BoxGeometry(1.9, 1.1, 6.2), hull, 0, 0, 0.2);
     add(new T.ConeGeometry(0.85, 2.6, 6), plate, 0, 0, 4.3, Math.PI / 2);
@@ -90,6 +93,12 @@ function buildEnemyMesh(type) {
       add(new T.BoxGeometry(0.5, 1.4, 2.2), dark, s * 2.6, 0.4, -1.8);
     }
     add(new T.SphereGeometry(0.62, 7, 6), glow, 0, 0.35, 2.4);
+    group.userData.bays = [];
+    for (const side of [-1,1]) {
+      group.userData.bays.push(add(new T.BoxGeometry(2.8,1.9,7), plate,side*3.2,-.4,-.5));
+      add(new T.BoxGeometry(2.55,1.24,.15), dark,side*3.2,-.4,3.03);
+      add(new T.BoxGeometry(2.42,.12,.17), glow,side*3.2,-.93,3.05);
+    }
   }
   group.scale.setScalar(Math.max(0.8, spec.radius * 0.92));
   return group;
@@ -112,6 +121,10 @@ export class SpaceSession {
     this.scene.add(this.plane.root);
     this.world = new FlightWorld(this.scene, this.sky, profile);
     this.effects = new Effects(this.scene, { maxParticles: 180 });
+    if (this.chapter === 6) {
+      this.transport = energyTransport();
+      this.scene.add(this.transport);
+    }
     this.enemyGroup = new T.Group();
     this.scene.add(this.enemyGroup);
     this._look = new T.Vector3();
@@ -161,6 +174,12 @@ export class SpaceSession {
 
   _spawnStage() {
     this._clearEnemies();
+    if (this.transport) {
+      this.cargo = 100;
+      this.transport.visible = this.f.stage >= 2;
+      this.transport.userData.lights.color.setHex(0x42fff8);
+      if (this.transport.visible) this.onRadio?.({who:'HELIX',text:'Protect our cells. Hold shield when the red bolts reach us.'});
+    }
     this.motion.offset.fill(0);
     this.motion.velocity.fill(0);
     this.capital = null;
@@ -197,6 +216,7 @@ export class SpaceSession {
         phase: i * 1.7,
       };
       enemy.disabled = 0;
+      if (type === 'BASTION') enemy.barrier = 45;
       if (type === 'ECLIPSE') {
         this.capital = enemy;
         enemy.part = 0;
@@ -205,6 +225,15 @@ export class SpaceSession {
       }
       this.enemies.push(enemy);
     });
+    // Launch the two counted escorts from the carrier bays, preserving stage totals.
+    if (this.enemies[0]?.type === 'REAPER') {
+      for (const ship of this.enemies) {
+        if (ship.type === 'VIPER') {
+          ship.host = this.enemies[0];
+          ship.launch = ship.dir > 0 ? 1.8 : 3.4;
+        }
+      }
+    }
     this.primary = null;
     this.lock = 0;
     this.lockTarget = null;
@@ -274,7 +303,7 @@ export class SpaceSession {
       boss.mode = eclipsePhase(boss.part, this.motion.offset);
     }
     this.save();
-    this._radio(0);
+    if (!this.transport?.visible) this._radio(0);
     this.present(0);
   }
 
@@ -306,7 +335,7 @@ export class SpaceSession {
     this._spawnStage();
     this.save();
     const last = this.mission.stages.length - 1;
-    if (this.f.stage === last) this._radio(1);
+    if (this.f.stage === last && !this.transport?.visible) this._radio(1);
     else if (this.f.stage === 1) this._radio(Math.min(1, radioLines(this.chapter).length - 1));
   }
 
@@ -345,6 +374,12 @@ export class SpaceSession {
         if (!floor) return; // Award kill once the pilot clears the blast radius.
       }
     } else {
+      if (enemy.barrier && !enemy.disabled && enemy.fireTimer > 1) {
+        const absorbed = Math.min(enemy.barrier, amount);
+        enemy.barrier -= absorbed;
+        amount -= absorbed;
+        this.effects.spawnRing(enemy.pos.x,enemy.pos.y,enemy.pos.z,{startScale:1,endScale:11,duration:.35,color:0x77bdff});
+      }
       const damage = enemy.cloaked ? 0.35 : enemy.type === 'WRAITH' && enemy.fireTimer > 3.7 ? 1.65 : 1;
       enemy.hp -= amount * damage;
     }
@@ -379,8 +414,10 @@ export class SpaceSession {
     slot.damage = spec.damage;
     slot.life = 2.8;
     slot.pos.copy(enemy.pos);
-    this._v.copy(this.camera.position).sub(enemy.pos).normalize();
-    if (spread) {
+    slot.escort = this.transport?.visible && spread !== 0;
+    const destination = slot.escort ? this.transport.position : this.camera.position;
+    this._v.copy(destination).sub(enemy.pos).normalize();
+    if (spread && !slot.escort) {
       this._v.x += spread * 0.06;
       this._v.y += spread * 0.04;
       this._v.normalize();
@@ -390,7 +427,7 @@ export class SpaceSession {
     slot.mesh.position.copy(slot.pos);
     slot.mesh.visible = true;
     this.effects.spawnTracer(enemy.pos.x, enemy.pos.y, enemy.pos.z,
-      this.camera.position.x, this.camera.position.y, this.camera.position.z, { enemy: true });
+      destination.x, destination.y, destination.z, { enemy: true });
   }
 
   _updateEnemies(dt) {
@@ -433,6 +470,24 @@ export class SpaceSession {
         if (enemy.type === 'WRAITH') {
           enemy.cloaked = enemy.fireTimer > 1.2 && enemy.fireTimer < 3.6 && !enemy.disabled;
           for (const part of enemy.mesh.children) part.visible = !enemy.cloaked || part.material.isMeshBasicMaterial;
+        }
+        if (enemy.host) {
+          enemy.launch -= dt;
+          if (!enemy.host.alive || enemy.launch <= -1.65) enemy.host = null;
+          else {
+            const blend = T.MathUtils.smoothstep(-enemy.launch,0,1.65);
+            enemy.pos.lerp(this._v.copy(enemy.host.pos).setX(enemy.host.pos.x + enemy.dir * 6), 1-blend);
+            if (enemy.launch > 0) {
+              enemy.mesh.visible = enemy.visible = false;
+              continue;
+            }
+          }
+        }
+        if (enemy.type === 'BASTION') {
+          enemy.mesh.userData.shield.visible = enemy.barrier > 0 && !enemy.disabled && enemy.fireTimer > 1;
+          enemy.mesh.userData.turret.rotation.y = Math.sin(enemy.phase * 2) * .64;
+        } else if (enemy.type === 'REAPER') {
+          enemy.mesh.userData.bays[0].rotation.z = enemy.hp < enemy.maxHp*.5 ? .34 : 0;
         }
         enemy.mesh.position.copy(enemy.pos);
         enemy.mesh.lookAt(camera.position);
@@ -521,7 +576,17 @@ export class SpaceSession {
       bolt.pos.addScaledVector(bolt.vel, dt);
       bolt.life -= dt;
       bolt.mesh.position.copy(bolt.pos);
-      if (bolt.pos.distanceToSquared(this.camera.position) < 7.3) {
+      if (bolt.escort && bolt.pos.distanceToSquared(this.transport.position) < 16) {
+        const protectedNow = this.f.shieldOn;
+        if (protectedNow) this.f.shield = Math.max(0,this.f.shield-5);
+        else this.cargo = Math.max(0,this.cargo - scaleIncoming(bolt.damage,this.difficulty));
+        this.transport.userData.lights.color.setHex(this.cargo < 40 ? 0xff611c : 0x42fff8);
+        this.effects.spawnRing(bolt.pos.x,bolt.pos.y,bolt.pos.z,{startScale:1,endScale:8,duration:.52,color:protectedNow?0x62ffff:0xff6322});
+        if (!this.cargo) this.effects.explosion(19,-3,52,{reinforced:true});
+        bolt.active = bolt.mesh.visible = false;
+        continue;
+      }
+      if (!bolt.escort && bolt.pos.distanceToSquared(this.camera.position) < 7.3) {
         strike(this.f, scaleIncoming(bolt.damage, this.difficulty));
         this.audio?.playPlayerHit();
         this.effects.spawnRing(bolt.pos.x, bolt.pos.y, bolt.pos.z, { startScale: 0.4, endScale: 3.2, duration: 0.3, color: 0xff6a3c });
@@ -546,7 +611,7 @@ export class SpaceSession {
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
       enemy.disabled = Math.max(0, enemy.disabled - dt);
-      if (enemy.disabled || enemy.mode === 'escape') continue;
+      if (enemy.launch > 0 || enemy.disabled || enemy.mode === 'escape') continue;
       enemy.fireTimer -= dt;
       if (enemy.fireTimer < 1.05 && !enemy.warned) {
         enemy.warned = true;
@@ -559,6 +624,7 @@ export class SpaceSession {
         enemy.fireTimer = this.difficulty === 'veteran'
           ? enemy.spec.fireEvery * .82 + (enemy.dir > 0 ? .4 : 0)
           : enemy.spec.fireEvery + (enemy.seed % 1) * .9;
+        if (enemy.type === 'REAPER' && enemy.hp < enemy.maxHp*.5) enemy.fireTimer *= .65;
         enemy.warned = false;
         this._spawnBolt(enemy, 0);
         if (enemy.spec.shots > 1 && !(enemy.part >= 2)) this._spawnBolt(enemy, enemy.dir);
@@ -670,7 +736,7 @@ export class SpaceSession {
       this._updateEnemies(STEP);
       this.combat(STEP, c);
       if (this.hitMarker > 0) this.hitMarker = Math.max(0, this.hitMarker - STEP);
-      if (!f.hull) {
+      if (!f.hull || this.cargo === 0) {
         this.finish(false);
         break;
       }
@@ -697,7 +763,7 @@ export class SpaceSession {
     const f = this.f, c = this.camera, root = this.plane.root;
     const power = (f.ignition / 3) * (f.boost ? 1.6 : 0.3 + f.speed / 440);
     root.rotation.set(-f.pitch, 0, -f.bank, 'YXZ');
-    this.plane.pose(f.gear, 0, power, f.bank);
+    this.plane.pose(f.gear, 0, power, f.bank, f, this.fireCd || 0);
     if (this.cockpit) this.eye.set(0, 1.29, 2.17).applyQuaternion(root.quaternion);
     else {
       this.eye.set(0, 3.8, -15).applyQuaternion(root.quaternion);
@@ -744,7 +810,7 @@ export class SpaceSession {
       enemiesDefeated: this.defeated,
       healthBonus: Math.round(this.f.hull * 5),
       timeBonus: 0,
-      kind: 'space',
+      kind: 'space', transportLost:this.cargo === 0,
     };
     this.onResult?.(result, { checkpoint: won ? null : this.waveCheckpoint });
   }
@@ -762,11 +828,17 @@ export class SpaceSession {
     else if (this.lock >= 1 && this.primary) objective = `Locked on ${this.primary.spec.label} · Fire or Q missile`;
     else if (this.primary) objective = `Track ${this.primary.spec.label} · A/D yaw, arrows pitch, 1/2/3 guns`;
     else objective = 'Steer the nose toward the hostile formation';
+    if (this.transport?.visible && !this.reveal) {
+      const danger = this.bolts.some(b=>b.active && b.escort);
+      objective = 'Helix '+Math.ceil(this.cargo)+'% · '+(danger ? 'Incoming · Hold shield' : 'Protect transport · '+alive+' hostiles');
+    }
     const boss = this.capital?.alive ? this.capital : null;
     if (boss?.mode === 'approach') objective = Math.hypot(...this.motion.offset.subarray(0, 2)) >= 11
       ? 'Centre the ship · A/D lateral, C/V vertical' : 'Hold W / thrust into the reactor trench';
     else if (boss?.mode === 'escape') objective = `Reverse out · Hold S / reverse · ${Math.ceil(boss.escape)}s`;
     else if (boss) objective = `Destroy ${ECLIPSE_PARTS[boss.part].label} · Fire or Q missile`;
+    if (this.primary?.barrier && this.primary.mesh.userData.shield.visible)
+      objective += ' · Barrier '+Math.ceil(this.primary.barrier);
     const ammo = gun.id === 'pulse' ? this.overheated ? 'COOLING' : Math.round(this.heat) + '% heat'
       : gun.id === 'rail' ? Math.round(this.railCharge * 100) + '%' : this.novas + ' left';
     const ndc = this.primary ? this.primary.ndc : null;

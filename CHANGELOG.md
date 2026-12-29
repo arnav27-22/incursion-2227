@@ -2,7 +2,9 @@
 
 ## Phase 3–6 local review
 
-Recovered the campaign expansion. Added coastline shading, ship controls and boss components, carrier cores and two planetary outcomes, Temporal Hunters, saved boss phases, re-entry and a final orbital shot. Added controller input, contrast, vignette suppression, aim inversion and adaptive procedural audio. Codex assisted under Arnav Pagare’s direction.
+Added the Relay 06 link, Helix defence, Bastion shields, Reaper escorts, STRATOS damage states, Architect repairs and new future machine variants. Recovered the campaign expansion. Added coastline shading, ship controls and boss components, carrier cores and two planetary outcomes, Temporal Hunters, saved boss phases, re-entry and a final orbital shot. Added controller input, contrast, vignette suppression, aim inversion and adaptive procedural audio. Codex assisted under Arnav Pagare’s direction.
+
+Review follow-up: added a per-type walker geometry cache with chapter-load pre-warm (removes the GHOST PROTOCOL wave-activation merge hitch; headless p99 446 ms → 34–65 ms), a higher-detail lower-horizon planet that opens into a broad arc at orbital altitude, and a refreshed 21-row Low-tier headless frame sweep. Validation passes 673 checks and 101 Node tests with a passing Vite build. Prepared with OpenCode (session model DeepSeek V4.1 Flash).
 
 Earlier milestone notes follow.
 

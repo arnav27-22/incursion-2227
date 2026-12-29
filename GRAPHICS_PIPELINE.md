@@ -2,7 +2,7 @@
 
 ## Phase 3–6 local review
 
-Earth combines a local land mask, procedural terrain colour, drifting clouds, reflected sunlight, city lights and a limb glow. FlightWorld shares the coastline texture between planets. ECLIPSE uses instanced armour. Descent renders the existing district and aircraft in real time. Planet positions and timing are cinematic approximations.
+Earth combines a local land mask, procedural terrain colour, drifting clouds, reflected sunlight, city lights and a limb glow. FlightWorld shares the coastline texture between planets. The horizon globe below the aircraft uses its own 96 × 64 sphere and ramps down and wider with altitude so its limb stays below the aircraft and opens into a broad arc at orbital altitude; a per-material `dim` uniform (0.8 on the horizon globe) keeps the cloud deck from washing out the lower HUD. ECLIPSE uses instanced armour. Descent renders the existing district and aircraft in real time. Planet positions and timing are cinematic approximations.
 
 Earlier milestone notes follow.
 
@@ -150,3 +150,7 @@ Still not implemented:
 - [ ] No fake UI, placeholder counters, unlabeled non-functional buttons or invented telemetry.
 - [ ] WebGL resources are disposed in teardown.
 - [ ] Real screenshots captured after final changes; README/report images are actual outputs, not mockups.
+
+## Orbital review follow-up
+
+Helix shares three geometry batches. Stratos cycles two doors while firing, shows a scorched panel below 55 hull and loses exhaust symmetry below 28. FlightWorld adds a directional-lit moon. Reaper launches the existing two Viper slots from its bays in the convoy encounter. Bastion barriers weaken under fire and drop during the last second before a volley.

@@ -13,7 +13,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "validate": "node tools/validate.mjs",
-    "test": "node --test tests/quality.test.mjs tests/noise.test.mjs tests/gameplay.test.mjs tests/combat-art.test.mjs tests/phase2a.test.mjs tests/campaign.test.mjs tests/flight.test.mjs tests/orbital.test.mjs tests/expansion.test.mjs tests/eclipse.test.mjs tests/rift.test.mjs tests/future.test.mjs tests/access.test.mjs",
+    "test": "node --test tests/quality.test.mjs tests/noise.test.mjs tests/gameplay.test.mjs tests/combat-art.test.mjs tests/phase2a.test.mjs tests/campaign.test.mjs tests/flight.test.mjs tests/orbital.test.mjs tests/expansion.test.mjs tests/eclipse.test.mjs tests/rift.test.mjs tests/future.test.mjs tests/access.test.mjs tests/convoy.test.mjs",
     "check": "npm run validate && npm test"
   },
   "dependencies": {

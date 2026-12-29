@@ -936,7 +936,7 @@ export class PreviewUI {
         subtitle = 'The rift surge overwhelmed the hull before the anchors locked.';
       }
     } else if (kind === 'space') {
-      title = victory ? (chapter === 7 ? 'ECLIPSE DESTROYED' : 'TIDAL GAUNTLET CLEARED') : 'STRATOS-X1 LOST';
+      title = result.transportLost ? 'HELIX LOST' : victory ? (chapter === 7 ? 'ECLIPSE DESTROYED' : 'TIDAL GAUNTLET CLEARED') : 'STRATOS-X1 LOST';
       subtitle = victory
         ? (chapter === 7 ? 'The mothership is down. A rift is opening between two Earths.' : 'The gauntlet is broken. ECLIPSE is holding the next line.')
         : 'Retry from the last checkpoint.';

@@ -414,6 +414,7 @@ const PLANET_FRAGMENT = FIELD + /* glsl */ `
   varying vec3 vRay;
   uniform float seed;
   uniform float space;
+  uniform float dim;
   uniform sampler2D coast;
   void main() {
     vec3 n = normalize(vNormalW);
@@ -444,7 +445,7 @@ const PLANET_FRAGMENT = FIELD + /* glsl */ `
     color += mix(vec3(.98,.61,.31),vec3(.95,.125,.27),mirror)*cities*land*(1.-day)*(1.-clouds)*.72;
     color += vec3(.17,.41,.64)*pow(rim,2.)+vec3(.68,.79,.94)*pow(rim,24.);
     color = mix(color,vec3(.93,.63,.47),.8*(1.-space)*(1.-smoothstep(.01,.46,ray.y)));
-    gl_FragColor = vec4(color,1.);
+    gl_FragColor = vec4(color*dim,1.);
   }
 `;
 
@@ -468,7 +469,7 @@ export function buildSkyAndLights(scene, profile, menu = false) {
     const material = new THREE.ShaderMaterial({
       vertexShader: sky ? SKY_VERTEX : PLANET_VERTEX,
       fragmentShader: sky ? SKY_FRAGMENT : PLANET_FRAGMENT,
-      uniforms: { ...uniforms, coast: { value: coast }, seed: { value: seed } },
+      uniforms: { ...uniforms, coast: { value: coast }, seed: { value: seed }, dim: { value: 1 } },
       side: sky ? THREE.BackSide : THREE.FrontSide,
       depthWrite: false, toneMapped: false,
     });

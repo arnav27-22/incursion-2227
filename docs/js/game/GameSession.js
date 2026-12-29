@@ -25,6 +25,7 @@ import {
 } from './PlayerPhysics.js';
 import { MissionState } from './Mission.js';
 import { DroneSystem } from './DroneSystem.js';
+import { prewarmWalkerTypes } from './Walker.js';
 import { scaleIncoming, difficultySpec } from './Difficulty.js';
 import { radioLine } from './Radio.js';
 import { Effects, EFFECT_PALETTE } from './Effects.js';
@@ -147,6 +148,10 @@ export class GameSession {
     this.player = new PlayerState();
     this.physics = createPlayerPhysicsState();
     this.mission = new MissionState(operations(this.chapter));
+    // Pre-build walker geometry for this chapter's roster at load so first
+    // spawns never pay the geometry-merge cost mid-frame (frame profiling:
+    // GHOST PROTOCOL previously hitched 100-150 ms on wave activation).
+    prewarmWalkerTypes(this.mission.waves.flatMap(w => w.enemies.map(e => e.type)));
     this.modelYaw = PLAYER_SPAWN.yaw;
     this.waveActive = false;
     this.waveCheckpoint = null;
@@ -951,6 +956,7 @@ export class GameSession {
   }
 
   _deployNetwork() {
+    this.mission.reinforcements += 2;
     this.drones.spawnWave({support:true, index:3, enemies:[
       {type:'reaver', x:-14, z:34}, {type:'scout', x:14, z:34},
     ]});
@@ -1216,9 +1222,18 @@ export class GameSession {
           if (payload.phase === 1) this._deployNetwork();
           this.onRadio({who:'AEGIS',text:payload.phase === 1 ? 'Network reinforcements. Target the lower nodes.' : 'Shield down. Hit the central core.'});
         }
-        if(payload.phase===1&&payload.drone?.type==='atlas')this.drones.spawnWave({support:true,index:3,enemies:[
-          {type:'scout',x:18,z:20},{type:'scout',x:-18,z:20}]});
+        if (payload.phase === 1 && payload.drone?.type === 'atlas') {
+          this.mission.reinforcements += 2;
+          this.drones.spawnWave({support:true,index:3,enemies:[
+            {type:'scout',x:18,z:20},{type:'scout',x:-18,z:20}]});
+        }
         break;
+      case 'repair': {
+        const {drone, ally} = payload;
+        this.effects.spawnTracer(drone.x,drone.y,drone.z,ally.x,ally.y,ally.z,{enemy:false});
+        this.effects.spawnRing(ally.x,ally.y,ally.z,{endScale:3,duration:.5,color:0x49ffc2});
+        break;
+      }
       case 'enemyAlert':
         this._emitSound('playDroneAlert', payload.drone);
         break;

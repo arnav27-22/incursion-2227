@@ -64,7 +64,7 @@ export class CampaignUI {
       this.title.textContent=String(hud.chapter+1).padStart(2,'0')+' / '+CHAPTERS[hud.chapter];
       this.pad.replaceChildren();
       const commands=kind==='flight'?[['KeyT','Start'],['KeyW','Thr +'],['KeyS','Brake'],['KeyB','Boost'],['KeyH','Auto'],['KeyZ','View']]:
-        kind==='orbital'?[['KeyT','Start'],['KeyW','Thr +'],['KeyS','Brake'],['KeyB','Boost'],['KeyH','Auto'],['KeyZ','View']]:
+        kind==='orbital'?[['KeyT','Link'],['KeyW','Thr +'],['KeyS','Brake'],['KeyB','Boost'],['KeyH','Auto'],['KeyZ','View']]:
         kind==='space'?[['Digit1','Pulse'],['Digit2','Rail'],['Digit3','Arc'],['KeyQ','Missile'],['KeyZ','View'],['KeyH','Mode'],['KeyW','Thrust'],['KeyS','Reverse'],['KeyG','Impulse']]:
         kind==='stabilise'?[['KeyG','Reverse'],['KeyV','Dilate'],['KeyE','Shield'],['KeyW','Thr +'],['KeyS','Brake'],['KeyH','Auto'],['KeyZ','View']]:
         [['KeyT','Use'],['Tab','Arms'],['KeyF','Dash'],['KeyC','Low'],['KeyB','Boost'],['KeyG','Field'],['KeyV','Drive']];

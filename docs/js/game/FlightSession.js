@@ -163,7 +163,7 @@ export class FlightSession {
     const f=this.f,c=this.camera,root=this.plane.root;
     const power=f.ignition/3*(f.boost?1.6:.3+f.speed/440);
     root.rotation.set(-f.pitch,0,-f.bank,'YXZ');
-    this.plane.pose(f.gear,0,power,f.bank);
+    this.plane.pose(f.gear, 0, power, f.bank, f, this.fireCd || 0);
     this.eye.set(0,1.29,2.17);
     if(!this.cockpit)this.eye.set(0,4.1,-16);
     this.eye.applyAxisAngle(T.Object3D.DEFAULT_UP,0);
